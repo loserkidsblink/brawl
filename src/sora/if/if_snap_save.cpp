@@ -28,7 +28,7 @@
 
 
 // HYPOTHESIS: still fn_ in other units; names from the map (mu_collection.o, nt_etc_file.o).
-extern "C" muCollection* fn_800C35CC(void* mem, int kind, const nw4r::g3d::ResFile& resFile, const nw4r::g3d::ResFile& resFile2,
+extern "C" muCollection* __ct__12muCollectionFiQ34nw4r3g3d7ResFileQ34nw4r3g3d7ResFilePvPviQ25Heaps8HeapTypeQ25Heaps8HeapTypeUcUc(void* mem, int kind, const nw4r::g3d::ResFile& resFile, const nw4r::g3d::ResFile& resFile2,
                                      void* msgData, nw4r::g3d::ScnGroup* scnGroup, int drawPriority,
                                      Heaps::HeapType heap, Heaps::HeapType heap2, int unk, int unk2);
 extern "C" bool fn_800C39D8(muCollection* collection);
@@ -216,7 +216,7 @@ void IfSnapSaveTask::initProc(int kind, nw4r::g3d::ResFile* resFile, nw4r::g3d::
         // BYTES: the two by-value file arguments travel as pointers to copies, second file first.
         nw4r::g3d::ResFile second = *resFile2;
         nw4r::g3d::ResFile first = *resFile;
-        mem = fn_800C35CC(mem, collectionKind, first, second, msgData, scnGroup, drawPriority + 5, heap, heap, 1,
+        mem = __ct__12muCollectionFiQ34nw4r3g3d7ResFileQ34nw4r3g3d7ResFilePvPviQ25Heaps8HeapTypeQ25Heaps8HeapTypeUcUc(mem, collectionKind, first, second, msgData, scnGroup, drawPriority + 5, heap, heap, 1,
                           0xF0);
     }
     m_collection = static_cast<muCollection*>(mem);

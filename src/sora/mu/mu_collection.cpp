@@ -20,24 +20,8 @@
 #include <revolution/GX/GXTexture.h>
 #include <revolution/OS/OSCache.h>
 
-
-void muRecorder::saveAdv(u32 slot) {
-    m_slot = slot;
-    m_request = Request_SaveAdv;
-}
-
-void muRecorder::loadAdv(u32 slot) {
-    m_slot = slot;
-    m_request = Request_LoadAdv;
-}
-
 inline muRecorder::Data::~Data() {
     reset(0);
-}
-
-void muRecorder::Data::reset(void* data) {
-    if (unk0) gfHeapManager::free(unk0);
-    unk0 = data;
 }
 
 // The name of the model of the object (the node of the model's name string, NULL when it has none).
@@ -64,10 +48,6 @@ muRecorder::muRecorder(int kind, nw4r::g3d::ResFile modelRes, nw4r::g3d::ResFile
 }
 
 muRecorder::~muRecorder() {}
-
-void muRecorder::check() {
-    m_request = Request_Check;
-}
 
 // The locals of a subroutine of processDefault: they live on the stack of the script (see muScriptState).
 // HYPOTHESIS: the first and the last word are guards; the last one is set to the first one before the frame is pushed.
@@ -115,10 +95,12 @@ static inline void appendText(muRecorderText& text, const char* data, int size) 
     text.m_size = used + size;
 }
 
-// HYPOTHESIS: a one-use helper, the number is written at the end of the text.
+// BYTES: the recorder and the file limit share 0x8059E144. The other window text uses 0x8059E140.
+inline const char* muCollectionNumberFormat() { return "%d"; }
+
 static inline void appendNumber(char* data, int number) {
     char* end = data + strlen(data);
-    sprintf(end, "%d", number);
+    sprintf(end, muCollectionNumberFormat(), number);
 }
 
 // The text of the message for a number of blocks: the first part, the number and the last part.
@@ -427,6 +409,25 @@ void muRecorder::processDefault() {
     }
 }
 
+void muRecorder::check() {
+    m_request = Request_Check;
+}
+
+void muRecorder::saveAdv(u32 slot) {
+    m_slot = slot;
+    m_request = Request_SaveAdv;
+}
+
+void muRecorder::loadAdv(u32 slot) {
+    m_slot = slot;
+    m_request = Request_LoadAdv;
+}
+
+void muRecorder::Data::reset(void* data) {
+    if (unk0) gfHeapManager::free(unk0);
+    unk0 = data;
+}
+
 namespace {
 struct StringLess {
     bool operator()(const char* a, const char* b) const {
@@ -477,15 +478,13 @@ char* muCollection::FileInfo::copyFileName(Heaps::HeapType heap) const {
 }
 
 muCollection::FileHandle::FileHandle(const char* name) {
-    m_name[0] = 0;
-    strcat(m_name, "");
+    clear();
     m_name[0] = 0;
     strcat(m_name, name);
 }
 
 muCollection::FileHandle::FileHandle(const char* names, int index) {
-    m_name[0] = 0;
-    strcat(m_name, "");
+    clear();
     for (int i = 0; i < index; i++) {
         names += strlen(names) + 1;
     }
@@ -526,12 +525,29 @@ muCollection::~muCollection() {
     m_io->isDropReady(); // HYPOTHESIS: the result is not used
 }
 
-bool muCollection::isDropReady() {
-    bool ready = false;
-    if (m_busy == 0 && m_io->isDropReady()) {
-        ready = true;
+// TODO: clean up, give variables real names
+namespace jj_800C39D8 {
+struct Stuct1 {
+    char pad[0x110];
+    void* resource;
+    char pad2[0x23C];
+    int flag;
+};
+
+extern "C" {
+
+int isDropReady__14gfCollectionIOCFv(void*);
+
+// TODO: clean up, give variables real names
+int fn_800C39D8(const Stuct1* p) {
+    int result = 0;
+    if (p->flag == 0 && isDropReady__14gfCollectionIOCFv(p->resource)) {
+        result = 1;
     }
-    return ready;
+    return result;
+}
+
+}
 }
 
 // PART C of the mu_recorder / mu_collection translation unit: muCollection::processDefault.
@@ -693,7 +709,7 @@ static inline void muCollAddText(MuCollTextBuf* buf, MuCollText text) {
 }
 
 // The text of a window: head, the number, tail.
-static inline void muCollMakeText(MuCollTextBuf* buf, MuCollText head, int number, MuCollText tail) {
+inline void muCollMakeText(MuCollTextBuf* buf, MuCollText head, int number, MuCollText tail) {
     muCollAdd(buf, head.str, head.len);
     char digits[0x204]; // BYTES: 0x204, like MuCollTextBuf, gives the stack layout of the original
     digits[0] = 0;
@@ -707,7 +723,7 @@ static inline void muCollMakeLimitText(MuCollTextBuf* buf, MuCollText head, MuCo
     muCollAdd(buf, head.str, head.len);
     char digits[0x204]; // BYTES: see above
     digits[0] = 0;
-    sprintf(digits + strlen(digits), "%d", lbl_8059E120);
+    sprintf(digits + strlen(digits), muCollectionNumberFormat(), lbl_8059E120);
     muCollAdd(buf, digits, strlen(digits));
     muCollAdd(buf, tail.str, tail.len);
 }
@@ -1394,90 +1410,8 @@ void* muCollection::lock() {
     return m_io;
 }
 
-// HYPOTHESIS: processDefault takes the three words as (drive, data, size); see the note at muCollection::m_argFlag.
-void muCollection::write(void* data, int size, int unk) {
-    m_argFlag = 0;
-    m_argData = data;
-    m_writeName = 0;
-    m_argSize = size;
-    m_argUnk = unk;
-    m_busy = 4;
-}
-
-void muCollection::overwriteIf1000(FileKey key, int size, int unk) {
-    s32 id = key.m_drive;
-    m_keyName.m_name[0] = 0;
-    strcat(m_keyName.m_name, key.m_name);
-    m_argFlag = 1;
-    m_argId = id;
-    m_writeName = m_keyName.m_name;
-    m_argSize = size;
-    m_argUnk = unk;
-    m_busy = 4;
-}
-
-void muCollection::read(int drive, const FileHandle& name) {
-    bool differs = strcmp(name.m_name, "") != 0;
-    if (differs) {
-        m_readName = name;
-        m_argDrive = drive;
-        m_argData = m_readName.m_name;
-        m_busy = 5;
-    }
-}
-
-void muCollection::copy(int drive, const FileHandle& name) {
-    bool differs = strcmp(name.m_name, "") != 0;
-    if (differs) {
-        m_readName = name;
-        m_argDrive = drive;
-        m_argData = m_readName.m_name;
-        m_busy = 7;
-    }
-}
-
-void muCollection::erase(int drive, const FileHandle& name) {
-    bool differs = strcmp(name.m_name, "") != 0;
-    if (differs) {
-        FileHandle fileName;
-        fileName.m_name[0] = 0;
-        strcat(fileName.m_name, name.m_name);
-        m_readName = fileName;
-        m_argDrive = drive;
-        m_argData = m_readName.m_name;
-        m_busy = 6;
-    }
-}
-
-void muCollection::erase(const FileKey& key) {
-    s32 id = key.m_drive;
-    FileHandle fileName;
-    fileName.m_name[0] = 0;
-    strcat(fileName.m_name, key.m_name);
-    m_readName = fileName;
-    m_argDrive = id;
-    m_argData = m_readName.m_name;
-    m_busy = 6;
-}
-
-void muCollection::move(int drive, const FileHandle& name) {
-    bool differs = strcmp(name.m_name, "") != 0;
-    if (differs) {
-        m_readName = name;
-        m_argDrive = drive;
-        m_argData = m_readName.m_name;
-        m_busy = 8;
-    }
-}
-
-void muCollection::readSummary(int drive, const FileHandle& name) {
-    bool differs = strcmp(name.m_name, "") != 0;
-    if (differs) {
-        m_summaryName = name;
-        m_argDrive = drive;
-        m_argData = m_summaryName.m_name;
-        m_busy = 9;
-    }
+void muCollection::unlock() {
+    m_busy = 0;
 }
 
 void muCollection::checkLimit(int drive) {
@@ -1501,8 +1435,90 @@ void muCollection::scan(int drive, int unk, int unk2) {
     m_busy = 2;
 }
 
-void muCollection::unlock() {
-    m_busy = 0;
+// HYPOTHESIS: processDefault takes the three words as (drive, data, size); see the note at muCollection::m_argFlag.
+void muCollection::write(void* data, int size, int unk) {
+    m_argFlag = 0;
+    m_argData = data;
+    m_writeName = 0;
+    m_argSize = size;
+    m_argUnk = unk;
+    m_busy = 4;
+}
+
+void muCollection::overwriteIf1000(FileKey key, int size, int unk) {
+    s32 id = key.m_drive;
+    m_keyName.m_name[0] = 0;
+    strcat(m_keyName.m_name, key.m_name);
+    m_argFlag = 1;
+    m_argId = id;
+    m_writeName = m_keyName.m_name;
+    m_argSize = size;
+    m_argUnk = unk;
+    m_busy = 4;
+}
+
+void muCollection::read(int drive, const FileHandle& name) {
+    bool differs = name.isValid();
+    if (differs) {
+        m_readName = name;
+        m_argDrive = drive;
+        m_argData = m_readName.m_name;
+        m_busy = 5;
+    }
+}
+
+void muCollection::erase(int drive, const FileHandle& name) {
+    bool differs = name.isValid();
+    if (differs) {
+        FileHandle fileName;
+        fileName.m_name[0] = 0;
+        strcat(fileName.m_name, name.m_name);
+        m_readName = fileName;
+        m_argDrive = drive;
+        m_argData = m_readName.m_name;
+        m_busy = 6;
+    }
+}
+
+void muCollection::erase(const FileKey& key) {
+    s32 id = key.m_drive;
+    FileHandle fileName;
+    fileName.m_name[0] = 0;
+    strcat(fileName.m_name, key.m_name);
+    m_readName = fileName;
+    m_argDrive = id;
+    m_argData = m_readName.m_name;
+    m_busy = 6;
+}
+
+void muCollection::copy(int drive, const FileHandle& name) {
+    bool differs = name.isValid();
+    if (differs) {
+        m_readName = name;
+        m_argDrive = drive;
+        m_argData = m_readName.m_name;
+        m_busy = 7;
+    }
+}
+
+void muCollection::move(int drive, const FileHandle& name) {
+    bool differs = name.isValid();
+    if (differs) {
+        m_readName = name;
+        m_argDrive = drive;
+        m_argData = m_readName.m_name;
+        m_busy = 8;
+    }
+}
+
+void muCollection::readSummary(int drive, const FileHandle& name) {
+    bool differs = name.isValid();
+    if (differs) {
+        m_summaryName = name;
+        m_argDrive = drive;
+        m_argData = m_summaryName.m_name;
+        m_busy = 9;
+    }
 }
 
 muCollection::Summary::Decoded muCollection::Summary::decodeJpeg(Heaps::HeapType heap, int unk) const {
@@ -1524,87 +1540,7 @@ muCollection::Summary::Decoded muCollection::Summary::decodeJpeg(Heaps::HeapType
     return result;
 }
 
-// TODO: clean up, give variables real names
-namespace jj_800C39D8 {
-struct Stuct1 {
-    char pad[0x110];
-    void* resource;
-    char pad2[0x23C];
-    int flag;
-};
-
-extern "C" {
-
-int isDropReady__14gfCollectionIOCFv(void*);
-
-// TODO: clean up, give variables real names
-int fn_800C39D8(const Stuct1* p) {
-    int result = 0;
-    if (p->flag == 0 && isDropReady__14gfCollectionIOCFv(p->resource)) {
-        result = 1;
-    }
-    return result;
-}
-
-}
-}
-
-// TODO: clean up, give variables real names
-namespace jj_800C35CC {
-class Object50 { char pad[0x50]; public: virtual ~Object50(); };
-inline void cleanup(void* &buffer, Object50* &object) {
- if (object) { delete object; object = 0; }
- if (buffer) gfHeapManager::free(buffer);
- buffer = 0;
-}
-extern "C" {
-extern char lbl_80456FF0[];
-extern char lbl_80457030[];
-extern char lbl_8059E148;
-void __ct__10muRecorderFiQ34nw4r3g3d7ResFileQ34nw4r3g3d7ResFilePvPviQ25Heaps8HeapTypeQ25Heaps8HeapTypeUcUcPCc(void*, s32, nw4r::g3d::ResFile, nw4r::g3d::ResFile, s32, s32, s32, s32, s32, u8, u8, char*);
-char* strcat(char*, const char*);
-void __construct_array(void*, void (*)(void*), void (*)(void*), unsigned long, int);
-void __ct__Q212muCollection8FileInfoFv(void*);
-void __dt__Q212muCollection8FileInfoFv(void*);
-}
-// TODO: clean up, replace the raw offset accesses with a struct with named fields and give variables real names
-extern "C" void* fn_800C35CC(void* self, s32 mode, nw4r::g3d::ResFile arg2, nw4r::g3d::ResFile arg3,
- s32 a, s32 b, s32 c, s32 d, s32 arg_sp8, u8 arg_spC, u8 arg_sp10) {
- char* p = (char*)self;
- s32 mappedMode;
- switch (mode) {
- case 1: mappedMode = 2; break;
- case 2: mappedMode = 3; break;
- case 3: mappedMode = 4; break;
- default: mappedMode = 0; break;
- }
- __ct__10muRecorderFiQ34nw4r3g3d7ResFileQ34nw4r3g3d7ResFilePvPviQ25Heaps8HeapTypeQ25Heaps8HeapTypeUcUcPCc(self, mappedMode, arg2, arg3, a,b,c,d,arg_sp8,arg_spC,arg_sp10,lbl_80456FF0);
- *(char**)(p + 0x3C) = lbl_80457030;
- *(void**)(p + 0x110) = newCollectionIO(static_cast<muCollection*>(self)->m_heap2);
- *(u8*)(p + 0x114) = 0;
- *(s32*)(p + 0x118) = mode;
- *(u8*)(p + 0x11C) = 0;
- strcat(p + 0x11C, &lbl_8059E148);
- *(u8*)(p + 0x15D) = 0;
- strcat(p + 0x15D, &lbl_8059E148);
- *(s32*)(p + 0x1A0) = 0;
- *(s32*)(p + 0x1A4) = 0;
- *(u8*)(p + 0x1A8) = 0;
- strcat(p + 0x1A8, &lbl_8059E148);
- *(s32*)(p + 0x1EC) = 0;
- *(s32*)(p + 0x1F8) = 0;
- cleanup(*(void**)(p + 0x1EC), *(Object50**)(p + 0x1F8));
- *(s32*)(p + 0x1FC) = 0;
- *(s32*)(p + 0x200) = 0;
- *(u8*)(p + 0x204) = 0;
- strcat(p + 0x204, &lbl_8059E148);
- *(s32*)(p + 0x248) = 0;
- *(void**)(p + 0x34C) = p + 0x24C;
- *(s32*)(p + 0x350) = 0;
- *(s32*)(p + 0x354) = 2;
- __construct_array(p + 0x358, __ct__Q212muCollection8FileInfoFv, __dt__Q212muCollection8FileInfoFv, 0x14, 2);
- *(u8*)(p + 0x2C) &= ~2;
- return self;
-}
-}
-
+// BYTES: the three source labels and their pointer table at 0x8040846C.
+#pragma force_active on
+extern const char* const muCollectionSourceNames[] = { "自分のデータ", "交換でもらった", "配信でもらった" };
+#pragma force_active reset

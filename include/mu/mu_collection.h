@@ -47,7 +47,8 @@ public:
         // HYPOTHESIS: the collection filename occupies 0x41 bytes.
         char m_name[0x41];
 
-        FileHandle() {
+        FileHandle() { clear(); }
+        void clear() {
             m_name[0] = 0;
             strcat(m_name, "");
         }
@@ -226,17 +227,12 @@ public:
         State_ReadSummaryRet = 0x776,
     };
 
-    // HYPOTHESIS: the constructor of the script state (stack pointer, then state) is part of the one of muCollection.
-    struct Script : muScriptState<64> {
-        Script() {
-            m_sp = m_stack;
-            m_state = 0;
-        }
-    };
+    // muScriptState initializes both the stack pointer and the state.
+    struct Script : muScriptState<64> {};
 
     // HYPOTHESIS: argument types and order from if_snap_save.cpp and the registers; the constructor of muRecorder gets
     // the kind 0 -> 0, 1 -> 2, 2 -> 3, 3 -> 4, otherwise 0; m_fileType is the kind itself.
-    // fn_800C35CC = __ct__12muCollectionFiQ34nw4r3g3d7ResFileQ34nw4r3g3d7ResFilePvPviQ25Heaps8HeapTypeQ25Heaps8HeapTypeUcUc
+    // 0x800C35CC
     muCollection(int kind, nw4r::g3d::ResFile modelRes, nw4r::g3d::ResFile msgRes, void* msgData, void* scnRoot,
                  int drawPriority, Heaps::HeapType heap, Heaps::HeapType heap2, u8 unk0, u8 unk2);
     virtual ~muCollection();            // fn_800C383C (vtable 0x80457030)
@@ -328,7 +324,7 @@ public:
 
     void* lock();                       // 0x800C6E10: m_busy = Busy_Locked, returns the io
     void unlock();                      // fn_800C6E20: m_busy = 0
-    bool isDropReady();                 // fn_800C39D8: m_busy == 0 && m_io->isDropReady()
+    bool isDropReady() const { return m_busy == 0 && m_io->isDropReady(); }
     void checkLimit(int drive);
     void scanAll(int unk, int unk2);
     void scan(int drive, int unk, int unk2);
