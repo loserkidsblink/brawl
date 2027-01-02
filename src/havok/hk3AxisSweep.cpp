@@ -1684,13 +1684,23 @@ void hk3AxisSweep::fn_8030D7C8(u32* bits, hkArray<hkBroadPhaseHandlePair>& pairs
     }
 }
 
-// The timer names of the two box queries. MATCH-ONLY: labels, because the image keeps them as separate .data strings (the
-// literals of an inline function both queries expand; its name is unknown, so its body is written out in both).
-extern char lbl_80488970[]; // "LtquerySingleAabb"
-extern char lbl_80488964[]; // "Stmarker"
-extern char lbl_80488958[]; // "Styz-Axis"
-extern char lbl_80488948[]; // "StScanBitfield"
-extern char lbl_8059F034[3]; // "lt"
+// MATCH-ONLY: Both box queries share these writable timing names after
+// the sweep vtable. See hkWatchDogTimer in hkWorld.cpp.
+template <class Sweep>
+struct hkSweepTimer {
+    static char scan[];
+    static char axes[];
+    static char marker[];
+    static char query[];
+    static char end[];
+};
+template <class Sweep> char hkSweepTimer<Sweep>::scan[] = "StScanBitfield";
+template <class Sweep> char hkSweepTimer<Sweep>::axes[] = "Styz-Axis";
+template <class Sweep> char hkSweepTimer<Sweep>::marker[] = "Stmarker";
+template <class Sweep> char hkSweepTimer<Sweep>::query[] = "LtquerySingleAabb";
+template <class Sweep> char hkSweepTimer<Sweep>::end[] = "lt";
+typedef hkSweepTimer<hk3AxisSweep> SweepTimer;
+extern char SweepTimer::end[3]; // "lt"
 
 // Reports the objects whose boxes overlap the given one. The X axis fills a bit field (from the nearest check marker
 // on), the packed Y/Z test then sorts out the candidates.
@@ -1709,8 +1719,8 @@ void hk3AxisSweep::querySingleAabb(const hkAabb& aabb, hkArray<hkBroadPhaseHandl
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerBeginListCommand* h = (hkMonitorStream::TimerBeginListCommand*)end;
-            h->m_name = lbl_80488970;
-            h->m_firstSplitName = lbl_80488964;
+            h->m_name = SweepTimer::query;
+            h->m_firstSplitName = SweepTimer::marker;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -1848,7 +1858,7 @@ void hk3AxisSweep::querySingleAabb(const hkAabb& aabb, hkArray<hkBroadPhaseHandl
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerCommand* h = (hkMonitorStream::TimerCommand*)end;
-            h->m_name = lbl_80488958;
+            h->m_name = SweepTimer::axes;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -1891,7 +1901,7 @@ void hk3AxisSweep::querySingleAabb(const hkAabb& aabb, hkArray<hkBroadPhaseHandl
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerCommand* h = (hkMonitorStream::TimerCommand*)end;
-            h->m_name = lbl_80488948;
+            h->m_name = SweepTimer::scan;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -1980,7 +1990,7 @@ void hk3AxisSweep::querySingleAabb(const hkAabb& aabb, hkArray<hkBroadPhaseHandl
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerCommand* h = (hkMonitorStream::TimerCommand*)end;
-            h->m_name = lbl_8059F034;
+            h->m_name = SweepTimer::end;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -2012,8 +2022,8 @@ void hk3AxisSweep::calcAabbCache(const hkAabb& aabb, void* aabbCacheOut) const {
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerBeginListCommand* h = (hkMonitorStream::TimerBeginListCommand*)end;
-            h->m_name = lbl_80488970;
-            h->m_firstSplitName = lbl_80488964;
+            h->m_name = SweepTimer::query;
+            h->m_firstSplitName = SweepTimer::marker;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -2151,7 +2161,7 @@ void hk3AxisSweep::calcAabbCache(const hkAabb& aabb, void* aabbCacheOut) const {
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerCommand* h = (hkMonitorStream::TimerCommand*)end;
-            h->m_name = lbl_80488958;
+            h->m_name = SweepTimer::axes;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -2194,7 +2204,7 @@ void hk3AxisSweep::calcAabbCache(const hkAabb& aabb, void* aabbCacheOut) const {
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerCommand* h = (hkMonitorStream::TimerCommand*)end;
-            h->m_name = lbl_80488948;
+            h->m_name = SweepTimer::scan;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -2283,7 +2293,7 @@ void hk3AxisSweep::calcAabbCache(const hkAabb& aabb, void* aabbCacheOut) const {
         end = mStream->unk4;
         if (hkBool(end < limit)) {
             hkMonitorStream::TimerCommand* h = (hkMonitorStream::TimerCommand*)end;
-            h->m_name = lbl_8059F034;
+            h->m_name = SweepTimer::end;
             h->m_time = hkMonitorStream_getTicks();
             mStream->unk4 = (char*)(h + 1);
         }
@@ -3152,3 +3162,6 @@ void hk3AxisSweep::shiftBroadPhase(const hkVector4& shiftDistance, hkVector4& ef
 hkBroadPhase* hk3AxisSweep16CreateBroadPhase(const hkVector4& worldMin, const hkVector4& worldMax, int numMarkers) {
     return new hk3AxisSweep(worldMin, worldMax, numMarkers);
 }
+
+hkBroadPhase* (*hkBroadPhase::s_createSweepAndPruneBroadPhaseFunction)(const hkVector4&, const hkVector4&, int) =
+    hk3AxisSweep16CreateBroadPhase;

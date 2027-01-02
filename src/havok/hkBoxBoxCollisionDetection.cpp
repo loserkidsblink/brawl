@@ -427,11 +427,16 @@ int hkBoxBoxCollisionDetection::checkIntersection(const hkVector4& tolerance) {
 
 #pragma pop
 
-// .sdata epsilons of the support vertex search (not this unit's data).
-extern "C" hkReal lbl_8059F020; // 1e-5
-extern "C" hkReal lbl_8059F024; // 0
-extern "C" hkReal lbl_8059F028; // -1e-5
-extern "C" hkReal lbl_8059F02C; // 0
+// The support vertex tests select between the signed offset and a separate zero for each direction.
+#pragma push
+#pragma explicit_zero_data on
+extern "C" {
+hkReal lbl_8059F020 = 1.0e-5f;
+hkReal lbl_8059F024 = 0.0f;
+hkReal lbl_8059F028 = -1.0e-5f;
+hkReal lbl_8059F02C = 0.0f;
+}
+#pragma pop
 
 // HYPOTHESIS: a rotation's row with the last column read first (hkMatrix3::getRow reads the first column first).
 static inline void hkBoxBox_getRow(hkVector4& out, const hkRotation& r, int row) {

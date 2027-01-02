@@ -13110,6 +13110,10 @@ CC008000:WGPIPE
 80488690:__vt__26hkBroadPhaseBorderListener
 804886A8:__vt__32hkEntityEntityBroadPhaseListener
 804888F0:__vt__12hk3AxisSweep
+80488948:scan__28hkSweepTimer<12hk3AxisSweep>
+80488958:axes__28hkSweepTimer<12hk3AxisSweep>
+80488964:marker__28hkSweepTimer<12hk3AxisSweep>
+80488970:query__28hkSweepTimer<12hk3AxisSweep>
 80488988:__vt__12hkBroadPhase
 80488CB8:__vt__23hkRagdollConstraintData
 80488D38:__vt__23hkDefaultToiResourceMgr
@@ -13594,6 +13598,7 @@ CC008000:WGPIPE
 8059EFD8:hkConstraintAtomClass_Enum0
 8059EFDC:hkConeLimitConstraintAtomClass_Enum1
 8059F030:s_createSweepAndPruneBroadPhaseFunction__12hkBroadPhase
+8059F034:end__28hkSweepTimer<12hk3AxisSweep>
 8059F048:HostLayoutRules__17hkStructureLayout
 8059FA50:ghiThrottleBufferSize
 8059FA54:ghiThrottleTimeDelay
