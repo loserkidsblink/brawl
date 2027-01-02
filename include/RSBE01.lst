@@ -43962,6 +43962,7 @@ CC008000:WGPIPE
 27,5,7A0C0:__RTTI__20itResourceModuleImpl
 27,5,7A0C8:__vt__19soResourceModuleRef
 27,5,7A128:__RTTI__19soResourceModuleRef
+27,5,7A130:__vt__24itResourceIdAccesserImpl
 27,5,7A1D8:__vt__29itGeneralTermDisideModuleImpl
 27,5,7A230:__RTTI__29itGeneralTermDisideModuleImpl
 27,5,7A238:__vt__24itSwitchDecideModuleImpl
