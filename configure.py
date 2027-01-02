@@ -1541,7 +1541,7 @@ config.libs = [
             Object(Matching, "sora/nt/nt_shared.cpp", extra_cflags=["-RTTI off"]),
             # BYTES: NtTr has a null RTTI slot in its vtable.
             Object(Matching, "sora/nt/nt_tr.cpp", extra_cflags=["-RTTI off"]),
-            Object(NonMatching, "sora/nt/network.cpp"),
+            Object(Matching, "sora/nt/network.cpp", extra_cflags=["-RTTI off"]),
             Object(Matching, "sora/nt/nt_base.cpp"),
             Object(Matching, "sora/nt/nt_match.cpp"),
             Object(Matching, "sora/nt/nt_friendinfo.cpp", extra_cflags=["-RTTI off"]),

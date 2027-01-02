@@ -1,5 +1,16 @@
 #define NT_SHARED_SYNC_LAYOUT
 #define MU_NAME_CPP // BYTES: the null m_next of the return status callback base
+#include <gf/gf_callback.h>
+#include <gf/gf_system_callback.h>
+#include <nt/nt_report.h>
+
+// BYTES: the callback headers set the order of the weak vtables. Declare ntShutdown
+// after NtReport and before Network to place their tables at 0x8045F40C and 0x8045F400.
+class ntShutdown : public gfReturnStatusCallback {
+public:
+    virtual bool returnStatus() const;
+};
+
 #include <revolution/OS/OSMutex.h>
 #include <nt/nt_offline.h>
 #include <mu/wifi/mu_wifi_interface.h>
@@ -7,18 +18,13 @@
 #include <nt/network.h>
 #include <nt/nt_match.h>
 #include <nt/nt_net_report.h>
-#include <nt/nt_report.h>
 #include <nt/nt_send.h>
 #include <nt/nt_tr.h>
-#include <gf/gf_callback.h>
 #include <gf/gf_shutdown_manager.h>
-#include <gf/gf_system_callback.h>
 #include <gf/gf_trigger_callback.h>
 #include <string.h>
 #include <types.h>
 
-extern const char lbl_8045F3E0[];
-extern const char lbl_8045F280[];
 extern const char lbl_8045F490[];
 extern u8 lbl_805A0414;
 extern NtMatching* lbl_805A0434;
@@ -85,11 +91,6 @@ public:
     }
 };
 
-class ntShutdown : public gfReturnStatusCallback {
-public:
-    virtual bool returnStatus() const;
-};
-
 Network* lbl_805A03B0;
 bool s_isShutdownRegistered; // HYPOTHESIS: name; the two callbacks are registered once
 Network g_Network;
@@ -97,6 +98,10 @@ ntResetCallback s_resetCallback;
 ntReturnStatusCallback s_returnStatusCallback;
 
 Network::~Network() {
+}
+
+void Network::setLocalDataSize(u16 size) {
+    lbl_805A040A = size;
 }
 
 static inline NtMatching* newMatching() {
@@ -144,6 +149,50 @@ void Network::create(bool restart) {
     gUnk805a03d8 = 2;
 }
 
+void Network::shutdown() {
+    netReport("Network::shutdown\n");
+    gUnk805a03d8 = 7;
+    m_matching->shutdown();
+}
+
+namespace jj_80146574 {
+
+class Class_8042B6D0 {
+public:
+    virtual void fn_8004805C(int);
+};
+
+extern "C" void fn_80149EF8(u8*);
+extern "C" void fn_80143C44(NtTr*);
+
+// NtMatching still lacks a declared virtual destructor. Keep its original virtual call.
+extern "C" void fn_80146574(Network* self) {
+    if (gUnk805a03d8 == 0) {
+        netReport("Network env not found\n");
+        return;
+    }
+    netReport("ネットワーク環境を開放します。\n");
+    ntFriendInfo* info = ntFriendInfo::getInstance();
+    info->unk0->unk450[0x127] = 2;
+    self->m_matching->unk33F4 = 1;
+    fn_80149EF8(reinterpret_cast<u8*>(self->m_matching));
+    if (self->m_matching != 0) {
+        reinterpret_cast<Class_8042B6D0*>(self->m_matching)->fn_8004805C(1);
+    }
+    self->m_matching = 0;
+    fn_80143C44(self->m_tr);
+    delete self->m_tr;
+    self->m_tr = 0;
+    self->m_shared->destroy();
+    delete self->m_shared;
+    self->m_shared = 0;
+    self->m_report->destroyWork();
+    delete self->m_report;
+    self->m_report = 0;
+    gUnk805a03d8 = 0;
+}
+}
+
 void Network::resetMatching() {
     if (gUnk805a03d8 != 3) {
         netReport("ネットワーク状態がオンラインではありません\n");
@@ -157,7 +206,7 @@ void Network::resetMatching() {
 
 int Network::startMatching(int mode, int maxNodes, int minNodes) {
     if (gUnk805a03d8 != 3) {
-        netReport(lbl_8045F280, gUnk805a03d8);
+        netReport("startMatching: _netCondがCOND_ONLINEではありません。%d\n", gUnk805a03d8);
         return 0;
     }
     unk1C = mode;
@@ -169,14 +218,9 @@ int Network::startMatching(int mode, int maxNodes, int minNodes) {
     return 1;
 }
 
-bool ntShutdown::returnStatus() const {
-    netReport(lbl_8045F3E0);
-    return true;
-}
-
 bool Network::retryMatching(int arg1, int arg2) {
     if (gUnk805a03d8 != 3) {
-        netReport(lbl_8045F280, gUnk805a03d8);
+        netReport("startMatching: _netCondがCOND_ONLINEではありません。%d\n", gUnk805a03d8);
         return false;
     }
     g_NtAIDBitmap = 0;
@@ -191,162 +235,101 @@ bool Network::retryMatching(int arg1, int arg2) {
     return true;
 }
 
-void Network::alarmCallback(Network* network) {
-    if (gUnk805a03d8 != 0 && lbl_805A03E4 == 1) {
-        OSResumeThread(&lbl_805A0434->unkA0);
+extern OSMutex lbl_8049EC30;
+extern s32 lbl_805A03E8;
+extern "C" int fn_80149644(char* self);
+extern "C" bool fn_800CD340(muWifiInterfaceTask* task);
+void netMinReport(const char*, ...);
+extern "C" void fn_80146950(Network* network);
+
+bool Network::disconnectAll(bool restart) {
+    int value = gUnk805a03d8;
+    if (value < 3 || value >= 7) {
+        netReport("disconnectAll: _netCondがCOND_ONLINEではありません。\n");
+        return false;
     }
+    if (value == 6) {
+        netReport("disconnectAll: 既に切断中です (restart:%d)。\n", m_restart);
+        if (!restart) {
+            m_restart = false;
+        }
+        return false;
+    }
+    m_restart = restart;
+    g_muWifiInterfaceTask->unkFCC_b24 = 0;
+    fn_80149644((char*)lbl_805A0434);
+    if (gUnk805a03d8 != 4) {
+        return true;
+    }
+    gUnk805a03d8 = 6;
+    fn_80146950(this);
+    return true;
 }
 
-void Network::shutdown() {
-    netReport("Network::shutdown\n");
-    gUnk805a03d8 = 7;
-    m_matching->shutdown();
-}
+// BYTES: three send diagnostics survive between disconnectAll and the reconnect messages.
+#pragma force_active on
+char lbl_8045F320[] = "ctAnnounce: send error\n";
+char lbl_8045F338[] = "ctNorticeChildInfo: send error\n";
+char lbl_8045F358[] = "ctRequestAnnounce: send error\n";
+#pragma force_active reset
 
-namespace jj_80146574 {
-
-class Class_8042B6D0 {
-public:
-    virtual void fn_8004805C(int);
-};
-
-struct NetworkWork : NtBase {
-    u8 pad8[0x33F4 - 8];
-    u8 unk33F4;
-};
-
-struct NetworkContext {
-    u8 pad0[0x30];
-    NetworkWork* work30;
-    NtBase* work34;
-    NtBase* work38;
-    NtReport* work3C;
-};
-
-extern "C" char lbl_8045F244[];
-extern "C" char lbl_8045F260[];
-
-extern "C" void fn_80149EF8(NetworkWork*);
-extern "C" void fn_80143C44(NtBase*);
-
-// TODO: clean up, give variables real names
-extern "C" void fn_80146574(NetworkContext* self) {
-    if (gUnk805a03d8 == 0) {
-        netReport(lbl_8045F244);
-        return;
-    }
-    netReport(lbl_8045F260);
-    ntFriendInfo* info = ntFriendInfo::getInstance();
-    (*(u8**)info)[0x577] = 2;
-    self->work30->unk33F4 = 1;
-    fn_80149EF8(self->work30);
-    if (self->work30 != 0) {
-        reinterpret_cast<Class_8042B6D0*>(self->work30)->fn_8004805C(1);
-    }
-    self->work30 = 0;
-    fn_80143C44(self->work38);
-    if (self->work38 != 0) {
-        reinterpret_cast<Class_8042B6D0*>(self->work38)->fn_8004805C(1);
-    }
-    self->work38 = 0;
-    reinterpret_cast<NtShared*>(self->work34)->destroy();
-    if (self->work34 != 0) {
-        reinterpret_cast<Class_8042B6D0*>(self->work34)->fn_8004805C(1);
-    }
-    self->work34 = 0;
-    self->work3C->destroyWork();
-    if (self->work3C != 0) {
-        reinterpret_cast<Class_8042B6D0*>(self->work3C)->fn_8004805C(1);
-    }
-    self->work3C = 0;
-    gUnk805a03d8 = 0;
-}
-}
-
-// TODO: clean up, give variables real names
-namespace jj_80146950 {
-
-extern "C" {
-extern "C" OSMutex lbl_8049EC30;
-extern "C" char lbl_8045F1D8[];
-extern "C" int gUnk805a03d8;
-extern "C" int g_NtMatchingStatus;
-extern "C" int lbl_805A03E8;
-extern "C" void* lbl_805A0434;
-extern "C" void* g_muWifiInterfaceTask;
-
-s32 fn_801DEDC4(OSMutex* m);
-void fn_8014A828(void* param);
-int fn_80149910(void* p);
-void fn_80146574(void* p);
-void fn_8004A914(void* p, int v);
-void* getInstance__8ipSwitchFv(void);
-void netReport__FPCce(const char*, ...);
-void fn_800C8F68(const char*, ...);
-void fn_800CD340(void* p);
-unsigned char fn_800C851C(void);
-
-// TODO: clean up, replace the raw offset accesses with a struct with named fields and give variables real names
-void fn_80146950(void* arg0) {
-    char* base = lbl_8045F1D8;
-    if (gUnk805a03d8 != 0 && fn_801DEDC4(&lbl_8049EC30) != 0) {
-        fn_8014A828(lbl_805A0434);
-        if (lbl_805A03E8 != 0 && *(int*)getInstance__8ipSwitchFv() == 1) {
-            fn_8004A914(getInstance__8ipSwitchFv(), 0);
+extern "C" void fn_80146950(Network* network) {
+    if (gUnk805a03d8 != 0 && OSTryLockMutex(&lbl_8049EC30) != 0) {
+        lbl_805A0434->resetWatchDogTimer();
+        if (lbl_805A03E8 != 0 && ipSwitch::getInstance()->m_source == 1) {
+            ipSwitch::getInstance()->setSource(0);
         }
         switch (gUnk805a03d8) {
         case 2:
             if (g_NtMatchingStatus >= 5) gUnk805a03d8 = 3;
             break;
         case 4: {
-            static_cast<NtMatching*>(static_cast<void*>(lbl_805A0434))->watchTask();
+            lbl_805A0434->watchTask();
             g_NtShared->task();
             if (lbl_805A03E8 == 0) {
-                char* addr = (char*)lbl_805A0434 + 0x34ac;
-                unsigned char c = *addr;
-                *addr = c & 0xFFFFFF00;
-                if (c != 0) {
-                    netReport__FPCce(base + 0x1a0);
-                    static_cast<Network*>(arg0)->disconnectAll(true);
+                int pending = lbl_805A0434->unk34AC;
+                lbl_805A0434->unk34AC = 0;
+                if (pending != 0) {
+                    netReport("再マッチングします\n");
+                    network->disconnectAll(true);
                 }
             }
             break;
         }
         case 6: {
-            static_cast<NtMatching*>(static_cast<void*>(lbl_805A0434))->watchTask();
+            lbl_805A0434->watchTask();
             g_NtShared->task();
             if (lbl_805A03E8 == 0 && g_NtMatchingStatus == 5) {
                 gUnk805a03d8 = 3;
-                netReport__FPCce(base + 0x1b4);
-                fn_800C8F68(base + 0x1c8);
-                if (*(unsigned char*)((char*)arg0 + 0x28) != 0) {
-                    *(unsigned char*)((char*)arg0 + 0x28) = 0;
-                    netReport__FPCce(base + 0x1dc);
-                    *(int*)((char*)arg0 + 0x2c) = 0x78;
+                netReport("切断が終わりました\n");
+                netMinReport("Nt:disconnected\n");
+                if (network->m_restart) {
+                    network->m_restart = false;
+                    netReport("再接続します\n");
+                    network->m_restartWait = 0x78;
                     gUnk805a03d8 = 5;
                 } else {
-                    char* task = (char*)g_muWifiInterfaceTask;
-                    unsigned char idx = fn_800C851C();
+                    muWifiInterfaceTask* task = g_muWifiInterfaceTask;
+                    unsigned char idx = Network::getMyAID();
                     if (idx == 0xFF) idx = 4;
-                    char* q = task + idx * 0x218;
-                    q[0xc5] = 0;
+                    task->m_aidInfos[idx].unk55 = 0;
                 }
             }
             break;
         }
         case 5: {
-            int v = *(int*)((char*)arg0 + 0x2c) - 1;
-            *(int*)((char*)arg0 + 0x2c) = v;
+            int v = network->m_restartWait - 1;
+            network->m_restartWait = v;
             if (v <= 0) {
-                fn_800C8F68(base + 0x1ec);
+                netMinReport("Nt:auto restart matching\n");
                 gUnk805a03d8 = 3;
                 fn_800CD340(g_muWifiInterfaceTask);
             }
             break;
         }
         case 7:
-            if (fn_80149910(lbl_805A0434) != 0) {
-                fn_80146574(arg0);
+            if (lbl_805A0434->isShutdowned() != 0) {
+                jj_80146574::fn_80146574(network);
                 gUnk805a03d8 = 0;
             }
             break;
@@ -354,57 +337,14 @@ void fn_80146950(void* arg0) {
         OSUnlockMutex(&lbl_8049EC30);
     }
 }
-}
-}
 
-// TODO: clean up, give variables real names
-namespace jj_801462B8 {
-typedef signed short s16;
-extern "C" s16 lbl_805A040A;
-
-extern "C" {
-void setLocalDataSize__7NetworkFUs(int unused, s16 arg1) {
-    lbl_805A040A = arg1;
-}
-}
-}
-
-// TODO: clean up, give variables real names
-namespace jj_80146878 {
-extern "C" {
-extern "C" int gUnk805a03d8;
-extern "C" void* g_muWifiInterfaceTask;
-extern "C" char lbl_8045F2B8[];
-extern "C" char lbl_8045F2F0[];
-extern "C" int lbl_805A0434;
-void netReport__FPCce(const char*, ...);
-int fn_80149644(char* self);
-void fn_80146950(void* arg0);
-}
-
-extern "C" int disconnectAll__7NetworkFb(void* arg0, int arg1) {
-    int value = gUnk805a03d8;
-    if (value < 3 || value >= 7) {
-        netReport__FPCce(lbl_8045F2B8);
-        return 0;
+void Network::alarmCallback(Network* network) {
+    if (gUnk805a03d8 != 0 && lbl_805A03E4 == 1) {
+        OSResumeThread(&lbl_805A0434->unkA0);
     }
-    if (value == 6) {
-        netReport__FPCce(lbl_8045F2F0, *(unsigned char*)((char*)arg0 + 0x28));
-        if (arg1 == 0) {
-            *(unsigned char*)((char*)arg0 + 0x28) = 0;
-        }
-        return 0;
-    }
-    *(unsigned char*)((char*)arg0 + 0x28) = (unsigned char)arg1;
-    int* p = (int*)((char*)g_muWifiInterfaceTask + 0xfcc);
-    *p &= 0x00FFFFFF;
-    fn_80149644((char*)lbl_805A0434);
-    if (gUnk805a03d8 != 4) {
-        return 1;
-    }
-    gUnk805a03d8 = 6;
-    fn_80146950(arg0);
-    return 1;
-}
 }
 
+bool ntShutdown::returnStatus() const {
+    netReport("shotdown callback was called\n");
+    return true;
+}

@@ -1453,7 +1453,7 @@ void NtMatching::shutdown() {
     }
 }
 
-u8 NtMatching::isShutdowned() {
+int NtMatching::isShutdowned() {
     return unk33CD;
 }
 

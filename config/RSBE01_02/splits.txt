@@ -1282,7 +1282,7 @@ sora/nt/network.cpp:
 	.text       start:0x80146278 end:0x80146E44
 	.ctors      start:0x80406560 end:0x80406564
 	.data       start:0x8045F1D8 end:0x8045F490
-	.bss        start:0x8049EBD0 end:0x8049EBE0
+	.bss        start:0x8049EBD0 end:0x8049EC30
 	.sbss       start:0x805A03B0 end:0x805A03C8
 
 sora/nt/nt_base.cpp:

@@ -78,8 +78,8 @@ void NtTr::create() {
     init(false);
 }
 
-// TODO: clean up, give variables real names
-extern "C" void fn_80143C44(void) {}
+// The network teardown passes m_tr to this empty hook.
+extern "C" void fn_80143C44(NtTr*) {}
 
 void NtTr::init(bool reset) {
     unk18 = 0;

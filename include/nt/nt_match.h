@@ -56,7 +56,8 @@ public:
 #endif
     bool startMatching(int mode, int rule, int players);
     // HYPOTHESIS: small accessors on the matching manager.
-    u8 isShutdowned();
+    // BYTES: the caller at 0x80146950 compares the full return register.
+    int isShutdowned();
     void resetWatchDogTimer();
     void putPacketDelay(int, u16 delay);
     void putPacketLost(int, u8 lost);

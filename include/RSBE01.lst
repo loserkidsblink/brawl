@@ -12813,6 +12813,10 @@ CC008000:WGPIPE
 8045E7AC:__vt__11ntCueBuffer
 8045E7C0:__vt__12NtLockBuffer
 8045F1BC:__vt__4NtTr
+8045F400:__vt__7Network
+8045F40C:__vt__10ntShutdown
+8045F460:__vt__22ntReturnStatusCallback
+8045F470:__vt__15ntResetCallback
 80460D40:__vt__9NtOffline
 80460D64:__vt__16ntFriendInfoSave
 80461048:__vt__11nteExchange
@@ -13674,6 +13678,9 @@ CC008000:WGPIPE
 805A0398:NtPutProductDataCallback__8NtShared
 805A039C:NtStopCallback__8NtShared
 805A03A0:NtExitCallback__8NtShared
+805A03B4:s_isShutdownRegistered
+805A03B8:s_resetCallback
+805A03C0:s_returnStatusCallback
 805A03D8:gUnk805a03d8
 805A03DC:g_NtMatchingStatus
 805A040C:g_NtAIDBitmap
