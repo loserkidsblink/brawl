@@ -1378,6 +1378,7 @@ config.libs = [
             Object(Matching, "sora/gf/gf_scene_manager_transition.cpp"),
             Object(Matching, "sora/gf/gf_system_callback.cpp"),
             Object(Matching, "sora/gf/gf_capture_util.cpp"),
+            Object(Matching, "sora/gf/gf_alert_font.cpp"),
             Object(Matching, "sora/gf/gf_monitor.cpp"),
             Object(Matching, "sora/gf/gf_resource_loader.cpp"),
             Object(Matching, "sora/mt/mt_common.cpp"),

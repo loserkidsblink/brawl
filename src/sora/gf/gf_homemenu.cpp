@@ -277,7 +277,7 @@ gfHomeMenu* fn_800367C8() {
 
 gfHomeMenu::~gfHomeMenu() { }
 
-extern TPLPalette HomeBtnIcon;
+extern u8 HomeBtnIcon[];
 
 gfHomeMenu::gfHomeMenu() : unk90(0), unk98(0), unk9C(0), m_bgmVolume(1.0f), m_seVolume(1.0f) {
     unkB0.unkB0Hi = 0;
@@ -312,8 +312,8 @@ gfHomeMenu::gfHomeMenu() : unk90(0), unk98(0), unk9C(0), m_bgmVolume(1.0f), m_se
     m_adjustY = 1.0f;
     m_frameDelta = 1.0f;
     m_messageFlag = 0;
-    unk94 = &HomeBtnIcon;
-    TPLBind(&HomeBtnIcon);
+    unk94 = HomeBtnIcon;
+    TPLBind(reinterpret_cast<TPLPalette*>(HomeBtnIcon));
     m_isWide = gfCameraManager::getManager()->m_aspectRatio > 1.3333334f;
     if (!m_isWide) {
         m_adjustX = 1.0f;

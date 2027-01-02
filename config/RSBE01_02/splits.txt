@@ -353,6 +353,9 @@ sora/vc/vc_boot_param.cpp:
 	.data       start:0x80423958 end:0x80423980
 	.sdata      start:0x8059C768 end:0x8059C780
 
+sora/gf/gf_alert_font.cpp:
+	.data       start:0x80423980 end:0x8042ADD0
+
 sora/gf/gf_monitor.cpp:
 	.text       start:0x8003D794 end:0x8003D864
 	.data       start:0x8042ADD0 end:0x8042AE08
@@ -1428,6 +1431,9 @@ sora/st/st_data_container_multi.cpp:
 
 sora/st/st_data_container_magic.cpp:
 	.sdata      start:0x8059E860 end:0x8059E864
+
+home_button_icon.cpp:
+	.data       start:0x80462CC0 end:0x80464580
 
 nw4r/ut/ut_list.cpp:
 	.text       start:0x8015BF9C end:0x8015C238

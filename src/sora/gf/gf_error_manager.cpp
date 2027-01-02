@@ -16,9 +16,7 @@
 
 // TODO: These belong to different files
 
-// Big compressed object, possibly linked from an independent data-only unit
-// .data start:0x80423980 end:0x8042ADD0
-extern CXStream g_LZEncodedAlertFont;
+extern u8 g_LZEncodedAlertFont[];
 
 // global defined in ms_resfont.cpp
 extern nw4r::ut::ResFont g_AlertFont;
@@ -55,7 +53,7 @@ gfErrorManager::gfErrorManager() :
     m_msgTextColor.Set(0x8B, 0xB6, 0x7D, 0xFF);
 
     gfDecomp dec(gfHeapManager::getHeap(Heaps::GameGlobal));
-    dec.decomp(&g_LZEncodedAlertFont, 0x741E);
+    dec.decomp(reinterpret_cast<const CXStream*>(g_LZEncodedAlertFont), 0x741E);
     m_fontData = dec.m_decompData;
     FontData::loadAlertFont(m_fontData);
 }

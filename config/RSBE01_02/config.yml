@@ -65,6 +65,9 @@ extract:
 - symbol: HomeBtnIcon
   binary: HomeBtnIcon.bin
   header: HomeBtnIcon.inc
+- symbol: g_LZEncodedAlertFont
+  binary: AlertFont.bin
+  header: AlertFont.inc
 
 modules:
 - object: files/module/sora_scene.rel
