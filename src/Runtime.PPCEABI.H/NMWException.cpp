@@ -14,6 +14,13 @@ extern "C" {
 extern void abort();
 }
 
+// MATCH-ONLY: std::exception has its own type record before the handlers.
+// RTTI.c also emits a weak copy after the records for bad_typeid and bad_cast.
+extern "C" {
+static const char s_exceptionTypeName[] = "std::exception";
+const void* __RTTI__Q23std9exception[2] = { s_exceptionTypeName, 0 };
+}
+
 namespace std {
 void dthandler() { abort(); }
 
