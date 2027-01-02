@@ -16,13 +16,13 @@ extern void* DWCi_GsRealloc(void* allocation, u32 size);
 extern void* DWCi_GsMemalign(int alignment, u32 size);
 extern char gcd_gamename[256];
 extern char StatsServerHostname[64];
-extern u32 lbl_805A0F50;
+static u32 sGameCode;
 
 s32 DWC_Init(int mode, const char* gameName, u32 gamecode, DWCAlloc alloc, DWCFree free) {
     OSRegisterVersion("<< RVL_SDK - DWC \trelease build: Dec 25 2007 17:12:24 (0x4199_60831) >>");
     DWCi_SetMemFunc(alloc, free);
     DWCi_Auth_InitInterface(mode);
-    lbl_805A0F50 = gamecode;
+    sGameCode = gamecode;
     gsiMemoryCallbacksSet(DWCi_GsMalloc, DWCi_GsFree, DWCi_GsRealloc, DWCi_GsMemalign);
     strcpy(gcd_gamename, gameName);
     if (mode == 0) strcpy(StatsServerHostname, "sdkdev.gamespy.com");
@@ -38,4 +38,4 @@ void DWC_Shutdown(void) {
     fn_8034F020(0);
 }
 
-u32 DWCi_GetGamecode(void) { return lbl_805A0F50; }
+u32 DWCi_GetGamecode(void) { return sGameCode; }

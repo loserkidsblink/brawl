@@ -5,6 +5,10 @@
 #include <revolution/MEM/mem_expHeap.h>
 #include <ogws/revolution/VF/pf_filelock.h>
 
+// NAND retry count and delay in milliseconds, initialized together by VFSysInit.
+s32 lbl_805A1228 = 0;
+s32 lbl_805A122C = 0;
+
 // The VF API shares storage with fat.c and uses the driver and error tables in vf_tables.c.
 // Function bodies are derived from https://github.com/jj-link/brawl.
 

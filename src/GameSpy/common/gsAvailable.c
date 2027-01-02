@@ -33,7 +33,7 @@ typedef struct HOSTENT {
     char** h_addr_list;
 } HOSTENT;
 
-extern GSIACResult __GSIACResult;
+GSIACResult __GSIACResult = GSIACWaiting;
 
 extern char* strcpy(char* dest, const char* src);
 extern int sprintf(char* dest, const char* format, ...);

@@ -3,14 +3,14 @@
 
 extern void OSReport(const char* format, ...);
 extern void OSVReport(const char* format, va_list arguments);
-extern u32 lbl_805A0F60;
+static u32 sReportLevel;
 
-void DWC_SetReportLevel(u32 level) { lbl_805A0F60 = level; }
+void DWC_SetReportLevel(u32 level) { sReportLevel = level; }
 
 // BYTES: the original compares level with -1 using cmpwi, so the level is signed here (the shared prototype says unsigned long).
 void DWC_Printf(s32 level, const char* format, ...) {
     va_list arguments;
-    if ((level & lbl_805A0F60) == 0) return;
+    if ((level & sReportLevel) == 0) return;
     switch (level) {
     case 0x1: OSReport("DWC_INFO     :"); break;
     case 0x2: OSReport("++DWC_ERROR  :"); break;
