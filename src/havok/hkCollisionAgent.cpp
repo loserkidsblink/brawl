@@ -103,46 +103,49 @@ void hkIterativeLinearCastAgent::linearCast(const hkCdBody& bodyA, const hkCdBod
     }
 
     hkReal fraction = startDistance / (startDistance - endDistance);
-    hkSimpleClosestContactCollector checker;
-    event.m_contact.m_normal.w = fraction;
-    hkMotionState motion;
-    hkMotionState* movedMotion = &motion;
-    hkIterativeLinearCastAgent_copyMotionState(motion, *(const hkMotionState*)bodyA.m_motion);
-    hkCdBody body(&bodyA, movedMotion);
-    hkShape* shape = bodyA.m_shape;
-    body.m_shapeKey = bodyA.m_shapeKey;
-    body.m_shape = shape;
+    // The temporary collector is destroyed before the final addCdPoint call.
+    {
+        hkSimpleClosestContactCollector checker;
+        event.m_contact.m_normal.w = fraction;
+        hkMotionState motion;
+        hkMotionState* movedMotion = &motion;
+        hkIterativeLinearCastAgent_copyMotionState(motion, *(const hkMotionState*)bodyA.m_motion);
+        hkCdBody body(&bodyA, movedMotion);
+        hkShape* shape = bodyA.m_shape;
+        body.m_shapeKey = bodyA.m_shapeKey;
+        body.m_shape = shape;
 
-    for (int i = input.unk28->unk4 - 1; i >= 0; i--) {
-        checker.reset();
-        hkVector4 position;
-        position.setAddMul4(((const hkMotionState*)bodyA.m_motion)->m_transform.m_translation, input.m_path,
-                            event.m_contact.m_normal.w);
-        motion.m_transform.m_translation = position;
-        getClosestPoints(body, bodyB, in, &checker);
+        for (int i = input.unk28->unk4 - 1; i >= 0; i--) {
+            checker.reset();
+            hkVector4 position;
+            position.setAddMul4(((const hkMotionState*)bodyA.m_motion)->m_transform.m_translation, input.m_path,
+                                event.m_contact.m_normal.w);
+            motion.m_transform.m_translation = position;
+            getClosestPoints(body, bodyB, in, &checker);
 
-        hkReal approach = checker.m_point.m_normal.dot3(input.m_path);
-        if (approach >= 0.0f) {
-            return;
-        }
-        hkReal current = event.m_contact.m_normal.w;
-        hkReal closingSpeed = -approach;
-        hkReal distance = checker.m_point.m_normal.w;
-        hkReal advanced = closingSpeed * current;
-        if (distance + advanced > closingSpeed) {
-            return;
-        }
-        hkReal deltaFraction = distance / closingSpeed;
-        hkReal next = deltaFraction + current;
-        hkReal earlyOut = collector.m_earlyOutDistance;
-        if (next > earlyOut) {
-            return;
-        }
-        event.m_contact.m_position = checker.m_point.m_position;
-        event.m_contact.m_normal = checker.m_point.m_normal;
-        event.m_contact.m_normal.w = next;
-        if (distance <= input.unk28->unk0) {
-            break;
+            hkReal approach = checker.m_point.m_normal.dot3(input.m_path);
+            if (approach >= 0.0f) {
+                return;
+            }
+            hkReal current = event.m_contact.m_normal.w;
+            hkReal closingSpeed = -approach;
+            hkReal distance = checker.m_point.m_normal.w;
+            hkReal advanced = closingSpeed * current;
+            if (distance + advanced > closingSpeed) {
+                return;
+            }
+            hkReal deltaFraction = distance / closingSpeed;
+            hkReal next = deltaFraction + current;
+            hkReal earlyOut = collector.m_earlyOutDistance;
+            if (next > earlyOut) {
+                return;
+            }
+            event.m_contact.m_position = checker.m_point.m_position;
+            event.m_contact.m_normal = checker.m_point.m_normal;
+            event.m_contact.m_normal.w = next;
+            if (distance <= input.unk28->unk0) {
+                break;
+            }
         }
     }
     collector.addCdPoint(&event);
@@ -205,49 +208,52 @@ void hkIterativeLinearCastAgent::staticLinearCast(const hkCdBody& bodyA, const h
     }
 
     hkReal fraction = startDistance / (startDistance - endDistance);
-    hkSimpleClosestContactCollector checker;
-    event.m_contact.m_normal.w = fraction;
-    hkMotionState motion;
-    hkMotionState* movedMotion = &motion;
-    hkIterativeLinearCastAgent_copyMotionState(motion, *(const hkMotionState*)bodyA.m_motion);
-    hkCdBody body(&bodyA, movedMotion);
-    hkShape* shape = bodyA.m_shape;
-    body.m_shapeKey = bodyA.m_shapeKey;
-    body.m_shape = shape;
+    // The temporary collector is destroyed before the final addCdPoint call.
+    {
+        hkSimpleClosestContactCollector checker;
+        event.m_contact.m_normal.w = fraction;
+        hkMotionState motion;
+        hkMotionState* movedMotion = &motion;
+        hkIterativeLinearCastAgent_copyMotionState(motion, *(const hkMotionState*)bodyA.m_motion);
+        hkCdBody body(&bodyA, movedMotion);
+        hkShape* shape = bodyA.m_shape;
+        body.m_shapeKey = bodyA.m_shapeKey;
+        body.m_shape = shape;
 
-    for (int i = input.unk28->unk4 - 1; i >= 0; i--) {
-        checker.reset();
-        hkVector4 position;
-        position.setAddMul4(((const hkMotionState*)bodyA.m_motion)->m_transform.m_translation, input.m_path,
-                            event.m_contact.m_normal.w);
-        motion.m_transform.m_translation = position;
-        getClosest(body, bodyB, in, &checker);
-        if (!(bool)checker.m_hit) {
-            return;
-        }
+        for (int i = input.unk28->unk4 - 1; i >= 0; i--) {
+            checker.reset();
+            hkVector4 position;
+            position.setAddMul4(((const hkMotionState*)bodyA.m_motion)->m_transform.m_translation, input.m_path,
+                                event.m_contact.m_normal.w);
+            motion.m_transform.m_translation = position;
+            getClosest(body, bodyB, in, &checker);
+            if (!(bool)checker.m_hit) {
+                return;
+            }
 
-        hkReal approach = checker.m_point.m_normal.dot3(input.m_path);
-        if (approach >= 0.0f) {
-            return;
-        }
-        hkReal current = event.m_contact.m_normal.w;
-        hkReal closingSpeed = -approach;
-        hkReal distance = checker.m_point.m_normal.w;
-        hkReal advanced = closingSpeed * current;
-        if (distance + advanced > closingSpeed) {
-            return;
-        }
-        hkReal deltaFraction = distance / closingSpeed;
-        hkReal next = deltaFraction + current;
-        hkReal earlyOut = collector.m_earlyOutDistance;
-        if (next > earlyOut) {
-            return;
-        }
-        event.m_contact.m_position = checker.m_point.m_position;
-        event.m_contact.m_normal = checker.m_point.m_normal;
-        event.m_contact.m_normal.w = next;
-        if (distance <= input.unk28->unk0) {
-            break;
+            hkReal approach = checker.m_point.m_normal.dot3(input.m_path);
+            if (approach >= 0.0f) {
+                return;
+            }
+            hkReal current = event.m_contact.m_normal.w;
+            hkReal closingSpeed = -approach;
+            hkReal distance = checker.m_point.m_normal.w;
+            hkReal advanced = closingSpeed * current;
+            if (distance + advanced > closingSpeed) {
+                return;
+            }
+            hkReal deltaFraction = distance / closingSpeed;
+            hkReal next = deltaFraction + current;
+            hkReal earlyOut = collector.m_earlyOutDistance;
+            if (next > earlyOut) {
+                return;
+            }
+            event.m_contact.m_position = checker.m_point.m_position;
+            event.m_contact.m_normal = checker.m_point.m_normal;
+            event.m_contact.m_normal.w = next;
+            if (distance <= input.unk28->unk0) {
+                break;
+            }
         }
     }
     collector.addCdPoint(&event);

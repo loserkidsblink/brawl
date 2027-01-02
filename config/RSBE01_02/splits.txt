@@ -3763,6 +3763,7 @@ havok/hkCollisionAgent.cpp:
 	extab       start:0x80007604 end:0x80007664
 	extabindex  start:0x8000A5B8 end:0x8000A5D0
 	.text       start:0x802B7A00 end:0x802B85EC
+	.sdata2     start:0x805A3F78 end:0x805A3F80
 
 havok/hkListAgent.cpp:
 	extab       start:0x80007664 end:0x80007704
