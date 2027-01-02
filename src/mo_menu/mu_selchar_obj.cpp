@@ -1301,8 +1301,7 @@ void muSelCharTask::removeCursor(MuObject* cursor) {
     cursor->m_sceneModel->DetachFromParent();
 }
 
-// The motions of the background, one line per group of kinds of the screen: not ready, ready.
-static const u8 sReadyBgMotions[4][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 4, 5 } };
+extern const u8 sReadyBgMotions[4][2];
 
 void muSelCharTask::setReadyState(int state) {
     MuObject* object = m_objs[Obj_ReadyButton];
@@ -1341,6 +1340,9 @@ void muSelCharTask::dispCanceled() {
     obj->setFrameMatCol(15.0f);
     obj->m_modelAnim->m_anmObjMatClrRes->SetUpdateRate(0.0f);
 }
+
+// The motions of the background, one line per group of kinds of the screen: not ready, ready.
+const u8 sReadyBgMotions[4][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 4, 5 } };
 
 void muSelCharTask::readyStateMain() {
     if (m_readyState == 1) {
@@ -2015,3 +2017,22 @@ void muSelCharTask::dispWifiPrompt(u32 message) {
     obj->m_modelAnim->m_anmObjChrRes->SetUpdateRate(1.0f);
     g_sndSystem->playSE((SndID)0x1EF3, -1, 0, 0, -1);
 }
+
+// BYTES: These constants follow the mode table, as in mu_selchar_hand.
+// Four equal the score, count, time and distance caps in the high score display.
+// There are no direct references to identify the others.
+extern const int lbl_10_rodata_528 = 2;
+extern const int lbl_10_rodata_52C = 63;
+extern const int lbl_10_rodata_530 = 999999999;
+extern const int lbl_10_rodata_534 = 999;
+extern const int lbl_10_rodata_538 = 21600000;
+extern const float lbl_10_rodata_53C = 999999.9f;
+extern const int lbl_10_rodata_540 = 15;
+extern const int lbl_10_rodata_544 = 5;
+extern const int lbl_10_rodata_548 = 24;
+extern const int lbl_10_rodata_54C = 63;
+extern const int lbl_10_rodata_550 = 5;
+extern const int lbl_10_rodata_554 = 14;
+extern const int lbl_10_rodata_558 = 3;
+extern const int lbl_10_rodata_55C = 16;
+extern const int lbl_10_rodata_560 = 3;
