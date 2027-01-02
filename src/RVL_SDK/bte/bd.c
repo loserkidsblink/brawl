@@ -1,4 +1,6 @@
-#include "revolution.h"
+#include <bd.h>
+
+const BD_ADDR bd_addr_null = {0};
 
 // TODO: clean up, give variables real names
 /* jj_80232034 */

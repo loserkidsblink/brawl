@@ -2969,6 +2969,19 @@ RVL_SDK/bte/hcisu_h2.c:
 	.sbss       start:0x805A0D00 end:0x805A0D18
 	.sdata2     start:0x805A3A50 end:0x805A3A60
 
+RVL_SDK/bte/bta_dm_cfg.c:
+	.rodata     start:0x8040D698 end:0x8040D728
+	.sdata      start:0x8059EDA8 end:0x8059EDC0
+	.sbss2      start:0x805A5140 end:0x805A5148
+
+RVL_SDK/bte/bta_hh_cfg.c:
+	.rodata     start:0x8040D728 end:0x8040D738
+	.sdata      start:0x8059EDC0 end:0x8059EDD0
+
+RVL_SDK/bte/bta_sys_cfg.c:
+	.sdata      start:0x8059EDD0 end:0x8059EDD8
+	.sdata2     start:0x805A3A60 end:0x805A3A68
+
 RVL_SDK/bte/bte_hcisu.c:
 	.text       start:0x80231844 end:0x802318FC
 	.sbss       start:0x805A0D18 end:0x805A0D20
@@ -2995,6 +3008,7 @@ RVL_SDK/bte/btu_task1.c:
 
 RVL_SDK/bte/bd.c:
 	.text       start:0x80232034 end:0x80232108
+	.sbss2      start:0x805A5148 end:0x805A5150
 
 RVL_SDK/bte/bta_sys_main.c:
 	.text       start:0x80232108 end:0x802325A0
