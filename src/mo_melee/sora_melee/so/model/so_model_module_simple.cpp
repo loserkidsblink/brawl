@@ -1,3 +1,5 @@
+// The final table in this unit is the first soNullableInterface vtable.
+#define SO_NULLABLE_INTERFACE_BASE
 #include <gf/gf_3d_scene.h>
 #include <mt/mt_matrix.h>
 #include <mt/mt_vector.h>
