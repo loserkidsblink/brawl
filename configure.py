@@ -3309,7 +3309,11 @@ config.libs = [
             Object(Matching, "mo_melee/sora_melee/ft/ft_fox_status_uniq_process_fire.cpp"),
             Object(Matching, "mo_melee/sora_melee/ft/ft_fox_status_uniq_process_reflector.cpp"),
             Object(Matching, "mo_melee/sora_melee/ft/ft_fox_status_uniq_process_final.cpp"),
+            # The Landmaster lifecycle and template ranges share one source.
             Object(NonMatching, "mo_melee/sora_melee/wn/wn_fox_land_master.cpp"),
+            Object(Matching, "mo_melee/sora_melee/wn/wn_fox_land_master_events.cpp"),
+            Object(NonMatching, "mo_melee/sora_melee/wn/after_events/wn_fox_land_master.cpp",
+                   source="mo_melee/sora_melee/wn/wn_fox_land_master.cpp"),
             Object(Matching, "mo_melee/sora_melee/wn/wn_fox_land_master_status_uniq_process_common.cpp"),
             Object(Matching, "mo_melee/sora_melee/wn/wn_fox_land_master_shell.cpp"),
             Object(Matching, "mo_melee/sora_melee/ft/ft_fox_status_uniq_process_blaster.cpp"),

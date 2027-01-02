@@ -1,66 +1,4 @@
-#define FT_POKETRAINER_KINETIC_ENERGY_DTOR_INLINE // BYTES: the builder destructors expand the kinetic energy destructors
-#define WN_FOX_LAND_MASTER_TRANSACTOR_OUTLINE // BYTES: the kinetic builder calls the transactor constructor
-#define SO_EVENT_OBSERVER_DTOR_INLINE // BYTES: the builder destructors expand the observer bases (they deregister from the event manager)
-#define WN_EVENT_UNIT_NULL_CTOR_OWNER // BYTES: the disabled event units are built and destroyed out of line
-#define SO_EVENT_UNIT_NULL_OUTLINE_DTOR // BYTES: see above
-#define SO_ARTICLE_EVENT_OBSERVER_FULL // MATCH-ONLY: the builder constructor expands the full observer list constructor
-#define WN_FOX_LAND_MASTER_EFSCREEN // MATCH-ONLY: the effect module builder inlines the efScreenHandle constructor
-#define WN_KINETIC_GRAVITY_INLINE_DTOR
-#define SO_STATUS_KINETIC_SLOT
-#define WN_FOX_LAND_MASTER_SHELL_FULL
-#define FT_MODULE_BUILDER
-#define WN_PARAM_CUSTOMIZE_INLINE_DTOR // BYTES: the builder destructors expand the empty param customize module destructor
-#define WN_PARAM_ACCESSER_INLINE_DTOR // BYTES: the article destructor expands the empty soParamAccesser base destructor
-#define WN_FOX_LAND_MASTER_UNIT
-#define SO_DAMAGE_OBSERVER_GENERIC_BASE // BYTES: the constructor expands the damage observer base
-#define WN_ANIMCMD_UNIT5_SELECT
-#define WN_WEAPON_NO_COMMON_ENERGIES
-#define WN_WEAPON_BUILDER
-#define WN_ARTICLE_NATIVE_BUILDERS
-#define WN_SHARED_ARRAYS_1
-#define WN_ARTICLE_ANIMCMD_INT
-#define FT_REL_LINK_EXTERN
-#define WN_KINETIC_GENERIC_BUILDER
-#define WN_KINETIC_NORMAL_HOLDER_DEFAULT
-#define WN_KINETIC_NORMAL_EXTERN
-#define WN_INSIDE_EVENT_NULL_TAIL
-#define SO_SHAKE_TERM_CTOR
-#define SO_EFFECT_CONTINUAL_CTOR
-#define SO_OTHER_ANIM_CTOR
-#define SO_COLLISION_GROUP_ALIGNED
-#define WN_TRANSITION_CTOR_INLINE
-#define WN_TRANSITION_INFO_BARE
-#define WN_ATTACK_ABSOLUTE_DTOR_INLINE
-#define SO_NULLABLE_INLINE_CTOR
-#define SO_NULLABLE_INTERFACE_BASE // BYTES: the constructor shows the soNullableInterface level under soNullable
-#define WN_ANIMCMD_UNIT_CTOR_OUTLINE
-#define WN_ANIMCMD_UNIT_FLOAT_ARG
-#define WN_ANIMCMD_STACK_PTR
-#define WN_ACCESSER_CTOR_INLINE
-#include <wn/wn_module_accesser_builder.h>
-#include <wn/fox/wn_fox_blaster.h>
-#include <wn/fox/wn_fox_land_master.h>
-#include <wn/fox/wn_fox_land_master_status_uniq_process_common.h>
-#include <wn/wn_extend_param_accesser.h>
-#include <so/so_module_accesser.h>
-#include <so/link/so_link_module_impl.h>
-#include <so/work/so_work_manage_module_impl.h>
-#include <so/stop/so_stop_module_impl.h>
-#include <so/damage/so_damage.h>
-#include <so/damage/so_damage_util_actor.h>
-#include <so/so_value_accesser.h>
-#include <so/so_module_hyp.h>
-#include <mt/mt_vector.h>
-#include <so/so_slow.h>
-#include <so/status/so_status_module_impl.h>
-#include <so/kinetic/so_kinetic_module_impl.h>
-#include <so/effect/so_effect_module_impl.h>
-#include <ft/ft_entry.h>
-#include <wn/wn_activate_desc.h>
-#include <so/controller/so_controller_module_impl.h>
-#include <types.h>
-
-
+#include <wn/fox/wn_fox_land_master_unit.h>
 
 // BYTES: the builder destructors expand these empty base destructors to nothing.
 inline soTeam::~soTeam() { }
@@ -315,19 +253,6 @@ wnFoxLandMaster::~wnFoxLandMaster() { }
 
 #ifndef WN_FOX_LAND_MASTER_THUNKS
 
-// HYPOTHESIS: the status change notice the Landmaster sends to its link parents (event 0x83A with the new status kind).
-class wnFoxLandMasterChangeStatusEvent : public soLinkEventArgs {
-public:
-    int m_statusKind;
-    wnFoxLandMasterChangeStatusEvent(int eventKind, int statusKind) : soLinkEventArgs(eventKind), m_statusKind(statusKind) { }
-};
-
-// HYPOTHESIS: the link event 0x3E carries the stage object it concerns.
-class wnFoxLandMasterStageObjectEvent : public soLinkEventArgs {
-public:
-    StageObject* m_stageObject;
-};
-
 // HYPOTHESIS: the fourth parameter is the heap type of the ground collision (it is passed straight to
 // constructGrCollision); the header's older name for it was `life`.
 void wnFoxLandMaster::activate(int founderTaskId, int resourceId, int team, Vec3f* __restrict pos, float lr, float scale,
@@ -373,107 +298,6 @@ void wnFoxLandMaster::activate(int founderTaskId, int resourceId, int team, Vec3
     groundImpl.updateVtxFromNode(1);
     groundImpl.setGrCollisionMode(true);
     groundImpl.setEventToGround(true, 0);
-}
-
-void wnFoxLandMaster::processUpdate() {
-    Weapon::processUpdate();
-    if (soSlow::getInstance()->isEstimate() == true) {
-        int statusKind = m_moduleAccesser->getStatusModule().getStatusKind();
-        if (statusKind != 8) {
-            m_moduleAccesser->getWorkManageModule().decInt(0x10000007);
-        }
-        if (statusKind != 6) {
-            m_moduleAccesser->getWorkManageModule().addFloat(m_param->unk90, 0x11000001);
-        } else if (m_moduleAccesser->getWorkManageModule().isFlag(0x22000005)) {
-            float speedY = m_moduleAccesser->getKineticModule().getSumSpeed(soKineticEnergy::AttributeFlag(soKineticEnergy::ATTRIBUTE_MASK_ALL)).m_y;
-            float decrease = 1.0f;
-            if (speedY >= m_param->unk94) {
-                decrease *= m_param->unk98;
-            }
-            m_moduleAccesser->getWorkManageModule().subFloat(decrease, 0x11000001);
-        }
-        if (m_moduleAccesser->getWorkManageModule().getFloat(0x11000001) > m_param->unk58) {
-            m_moduleAccesser->getWorkManageModule().setFloat(m_param->unk58, 0x11000001);
-        }
-        m_moduleAccesser->getWorkManageModule().decInt(0x10000006);
-        if (!m_moduleAccesser->getWorkManageModule().isFlag(0x1200000C) &&
-            m_moduleAccesser->getWorkManageModule().getInt(0x10000006) <= m_param->unk50) {
-            m_moduleAccesser->getWorkManageModule().onFlag(0x1200000C);
-            m_moduleAccesser->getEffectModule().reqCommon(0, 0.0f);
-        }
-    }
-}
-
-void wnFoxLandMaster::notifyEventLink(soLinkEventArgs* eventInfo, soModuleAccesser* moduleAccesser, StageObject* sender,
-                                      int unk4) {
-    soWorkManageModule& work = moduleAccesser->getWorkManageModule();
-    if (sender->soGetKind() == StageObject_Fighter) {
-        switch (sender->soGetSubKind()) {
-        case Fighter_Fox:
-        case Fighter_Falco:
-        case Fighter_Wolf:
-            switch (eventInfo->m_eventKind) {
-            case 0x456:
-                work.onFlag(0x22000001);
-                return;
-            case 0x457:
-                work.onFlag(0x22000002);
-                return;
-            case 0x458:
-                work.onFlag(0x22000003);
-                return;
-            case 0x459:
-                work.onFlag(0x22000004);
-                return;
-            case 0:
-            case 2:
-            case 4:
-                deactivate(false);
-                break;
-            }
-            break;
-        }
-    } else {
-        switch (eventInfo->m_eventKind) {
-        case 0x3E:
-            switch (static_cast<wnFoxLandMasterStageObjectEvent*>(eventInfo)->m_stageObject->soGetSubKind()) {
-            case 5:
-            case 15:
-                moduleAccesser->getLinkModule().sendEventParents(3, *eventInfo);
-                break;
-            }
-            break;
-        }
-    }
-    Weapon::notifyEventLink(eventInfo, moduleAccesser, sender, unk4);
-}
-
-bool wnFoxLandMaster::notifyEventCollisionAttackCheck(u32 flags) {
-    return false;
-}
-
-void wnFoxLandMaster::notifyEventCollisionHit(float power, soCollisionAttackData* attackData, u32 index, int unk4,
-                                              soModuleAccesser* moduleAccesser, const soCollisionLog* collisionLog) {
-    Weapon::notifyEventCollisionHit(power, attackData, index, unk4, moduleAccesser, collisionLog);
-    m_moduleAccesser->getWorkManageModule().subInt(m_param->unk40 * power, 0x10000006);
-}
-
-void wnFoxLandMaster::notifyEventOnDamage(soDamage* damage, bool isReaction, soModuleAccesser* moduleAccesser) {
-    soStopModule& stop = moduleAccesser->getStopModule();
-    if (damage->m_reaction > 0.0f && !stop.isStop()) {
-        int frame = soDamageUtilActor::getDamageHitStopFrame(moduleAccesser, damage, 1.0f, isReaction) >> 1;
-        if (frame > 0) {
-            moduleAccesser->getStopModule().setHitStopFrame(frame, 1);
-            Vec2f offset(0.0f, 1.0f);
-            getShakeModule(m_moduleAccesser).req(0, soValueAccesser::getConstantInt(m_moduleAccesser, 0x5DC3, 0), 0, &offset);
-        }
-    }
-}
-
-void wnFoxLandMaster::notifyEventChangeStatus(int statusKind, int prevStatusKind, const soStatusData* statusData,
-                                              soModuleAccesser* moduleAccesser) {
-    wnFoxLandMasterChangeStatusEvent event(0x83A, statusKind);
-    m_moduleAccesser->getLinkModule().sendEventParents(3, event);
 }
 
 // HYPOTHESIS: the slot loops reach the shell through the sub pool's index lookup (as the generic sub pool's getInstanceAt).
@@ -747,7 +571,7 @@ struct Self { char pad[0x18]; Object_vptr_3c object; char gap[0x4c]; };
 extern "C" {
 extern char g_soArticleNull[];
 extern char __RTTI__15wnFoxLandMaster[], __RTTI__11StageObject[];
-extern float lbl_27_rodata_74BC, lbl_27_rodata_74C8;
+extern const float lbl_27_rodata_74C8;
 void* __dynamic_cast(void*, long, const void*, const void*, long);
 void __ct__26soArticleDeactivateCheckerFv(void*);
 void __dt__26soArticleDeactivateCheckerFv(void*, short);
