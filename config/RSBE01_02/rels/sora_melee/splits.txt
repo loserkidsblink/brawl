@@ -701,7 +701,7 @@ mo_melee/sora_melee/so/shadow/so_shadow_module_impl.cpp:
 
 mo_melee/sora_melee/so/kinetic/so_kinetic_module_generic_impl.cpp:
 	.text       start:0x000B6DBC end:0x000B7148
-	.data       start:0x000172C0 end:0x0001735C
+	.data       start:0x000172C0 end:0x000173C0
 
 mo_melee/sora_melee/so/so_kinetic_energy_ground_movement.cpp:
 	.text       start:0x000B7148 end:0x000B7634
@@ -5475,6 +5475,7 @@ mo_melee/sora_melee/ft/ft_fighter_build_data.cpp:
 mo_melee/sora_melee/ft/ft_util.cpp:
 	.text       start:0x00193378 end:0x00196664
 	.rodata     start:0x000026B0 end:0x000026F0
+	.data       start:0x00032BF8 end:0x00032C30
 
 mo_melee/sora_melee/so/so_template_weak_196664.cpp:
 	.text       start:0x00196664 end:0x0019703C
