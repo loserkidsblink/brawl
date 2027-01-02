@@ -13170,10 +13170,7 @@ CC008000:WGPIPE
 8049E01C:g_MuMsgFontMngr
 8049E550:s_list__Q27utility27AutoList<Q27utility6Loader>
 8049E57C:g_grCollisionList
-8049EA40:g_NtReport
 8049EB50:s_ReportMutex__8NtReport
-8049EB68:g_NtBlockArray
-8049EB94:g_NtBuffer
 8049EBE0:g_Network
 8049ED58:sMutex__Q34nw4r2ut19DvdLockedFileStream
 8049EDA0:mLoadingTexture__Q34nw4r2ut10CharWriter
@@ -15255,6 +15252,11 @@ CC008000:WGPIPE
 // .rodata
 2,4,6B8:sRecordCodes
 2,4,6BC:sRecordMsgs
+2,4,DC8:sBarMsgBone__13muProcDiagram
+2,4,DD0:sPageFrame__13muProcDiagram
+2,4,DE4:sPadTypeFrame__13muProcDiagram
+2,4,DF0:sPageButtons__13muProcDiagram
+2,4,E10:sPageTitles
 2,4,E20:sPageMsg__13muProcDiagram
 2,4,EC4:sStateAnimIdx__20muProcDiagram34pBase
 2,4,ED0:g_muProcDiagram3pUnused
@@ -16445,6 +16447,10 @@ CC008000:WGPIPE
 
 // .dtors
 11,3,0:_dtors
+
+// .rodata
+11,4,128:s_pageFrames__17muSelectStageTask
+11,4,164:s_ruleFrames__17muSelectStageTask
 
 // .data
 11,5,490:__RTTI__15MenSelmapChange
