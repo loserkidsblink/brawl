@@ -8,7 +8,6 @@
 #define FT_REL_LINK_EXTERN
 #define FT_POKEMON_EVENT_DTOR_OUTLINE
 #define FT_POKEMON_EVENT_ARGS // the attack, damage and appeal events carry an argument here (ft/ft_entry.h)
-#define SO_PRESENTER_CTOR_CHECKED_LOOKUP // BYTES: the presenter constructor spells the list lookup out (so_event_presenter.h)
 #include <ft/ft_event_unit_instance.h>
 #include <new>
 #include <wn/wn_module_accesser_builder.h>
@@ -20,7 +19,7 @@
 #include <so/so_value_accesser.h>
 
 ftPokemonEventManageModule::ftPokemonEventManageModule(s32 entryId, soModuleAccesser* moduleAccesser, ftPokemonStaminaModule* stamina)
-    : ftPokeEventPresenter(-1, 2), m_moduleAccesser(moduleAccesser), m_entryId(entryId), m_stamina(stamina) { }
+    : ftPokeEventPresenter(-1), m_moduleAccesser(moduleAccesser), m_entryId(entryId), m_stamina(stamina) { }
 
 void ftPokemonEventManageModule::activate() {
     setManageId(g_ftManager->getEntryEventManageId(m_entryId));

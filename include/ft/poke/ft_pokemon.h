@@ -11,32 +11,7 @@ class ftOwner;
 
 #include <ft/poke/ft_pokemon_stamina_module.h>
 
-// Tells the observers of the entry about the Pokemon's events.
-// HYPOTHESIS: the RTTI puts ftEntryEventPresenter between this class and soEventPresenter; it adds nothing and is left out.
-class ftPokeEventPresenter : public soEventPresenter<ftEntryEventObserver> {
-public:
-    ftPokeEventPresenter(s16 manageId, s16 unitId) : soEventPresenter<ftEntryEventObserver>(manageId, unitId, soEventPresenterLocalStore) { }
-    virtual ~ftPokeEventPresenter() { }
-    // HYPOTHESIS: inline presenter helpers in the style of the trainer's ftEntryEventPresenter: each tells every observer.
-    void notifyEventPokemonStart(int taskId) {
-        soInstanceManagerFullProperty<ftEntryEventObserver*>* list = getObserverList();
-        for (int i = 0; i < (s32)list->size(); i++) {
-            list->atIndex(i)->notifyEventPokemonStart(taskId);
-        }
-    }
-    void notifyEventPokemonCollect() {
-        soInstanceManagerFullProperty<ftEntryEventObserver*>* list = getObserverList();
-        for (int i = 0; i < (s32)list->size(); i++) {
-            list->atIndex(i)->notifyEventPokemonCollect();
-        }
-    }
-    void notifyEventPokemonChangeCancel() {
-        soInstanceManagerFullProperty<ftEntryEventObserver*>* list = getObserverList();
-        for (int i = 0; i < (s32)list->size(); i++) {
-            list->atIndex(i)->notifyEventPokemonChangeCancel();
-        }
-    }
-};
+#include <ft/poke/ft_poke_event_presenter.h>
 
 // The soNull base is read off the vtable, which has the same two-header shape as wnClassInfo's.
 class ftPokemonEventManageModule : private soNull, public ftPokeEventPresenter {
