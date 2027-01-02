@@ -1937,7 +1937,8 @@ extern "C" void fn_80299C10(const hkSolverInfo& info, const hkJacobianPairContac
     pl0.setMul4(pl0, ja[0]);
     paa0.add4(pbb0);
     paa0.add4(pl0);
-    hkReal err0 = ja[0].w - ((paa0.x + paa0.y) + paa0.z);
+    hkReal dot0 = (paa0.x + paa0.y) + paa0.z;
+    hkReal err0 = ja[0].w - dot0;
     rhs.x = err0;
     const hkVector4* jb = ja + 3;
     pl1.setSub4(a->m_linearVel, b->m_linearVel);
@@ -1947,7 +1948,8 @@ extern "C" void fn_80299C10(const hkSolverInfo& info, const hkJacobianPairContac
     pl1.setMul4(pl1, jb[0]);
     paa1.add4(pbb1);
     paa1.add4(pl1);
-    hkReal err1 = jb[0].w - ((paa1.x + paa1.y) + paa1.z);
+    hkReal dot1 = (paa1.x + paa1.y) + paa1.z;
+    hkReal err1 = jb[0].w - dot1;
     rhs.y = err1;
     hkReal x0 = rhs.y * schema.unk04 + rhs.x * ja[2].w;
     hkReal x1 = rhs.x * schema.unk04 + rhs.y * jb[2].w;
