@@ -799,3 +799,10 @@ bool muAdvSelchrBTask::isSelected() {
     }
     return false;
 }
+
+// BYTES: Constants at the end of the selection task. No direct references survive.
+extern const float lbl_29_rodata_8C = 0.25f;
+extern const u8 lbl_29_rodata_90 = 30;
+extern const int lbl_29_rodata_94 = 255;
+extern const int lbl_29_rodata_98 = 2;
+extern const int lbl_29_rodata_9C = 5;

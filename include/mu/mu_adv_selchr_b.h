@@ -91,6 +91,8 @@ public:
 
     // HYPOTHESIS: the game has a class of its own for the handles (its destructor is a function of the unit).
     struct FileHandle : public gfFileIOHandle {
+        FileHandle() {}
+        ~FileHandle() {}
     };
 
     nw4r::g3d::ResFile m_resFileCommon;         // 0x40 the models that the other menus of the adventure mode have too
