@@ -47,7 +47,7 @@ stOperatorInfoMelee::stOperatorInfoMelee()
       m_11b_3(false), m_11b_2(false), m_11b_1(true), m_11b_0(false), m_11c_7(false), m_138(-1), m_seq(), m_seqPaused(),
       m_seqMelee() {
     if (ipSwitch::getInstance() && ipSwitch::getInstance()->m_keyRecorder) {
-        ipSwitch::getInstance()->m_keyRecorder->addCallBack(reinterpret_cast<ipKeyRecorder::CallBack*>(&lbl_27_bss_59E0));
+        ipSwitch::getInstance()->m_keyRecorder->addCallBack(&lbl_27_bss_59E0);
     }
 }
 
@@ -57,7 +57,7 @@ inline stOperatorInfo::~stOperatorInfo() { }
 
 stOperatorInfoMelee::~stOperatorInfoMelee() {
     if (ipSwitch::getInstance() && ipSwitch::getInstance()->m_keyRecorder) {
-        ipSwitch::getInstance()->m_keyRecorder->removeCallBack(reinterpret_cast<ipKeyRecorder::CallBack*>(&lbl_27_bss_59E0));
+        ipSwitch::getInstance()->m_keyRecorder->removeCallBack(&lbl_27_bss_59E0);
     }
 }
 

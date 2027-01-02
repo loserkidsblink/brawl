@@ -158,7 +158,7 @@ bool ipKeyRecorder::endPlay() {
     return true;
 }
 
-bool ipKeyRecorder::addCallBack(CallBack* callback) {
+bool ipKeyRecorder::addCallBack(IKeyRecord_SyncCommandCallback* callback) {
     bool added = false;
     for (u8 i = 0; i < 8; ++i) {
         if (m_callbacks[i] == NULL) {
@@ -170,7 +170,7 @@ bool ipKeyRecorder::addCallBack(CallBack* callback) {
     return added;
 }
 
-bool ipKeyRecorder::removeCallBack(CallBack* callback) {
+bool ipKeyRecorder::removeCallBack(IKeyRecord_SyncCommandCallback* callback) {
     bool removed = false;
     for (u8 i = 0; i < 8; ++i) {
         if (m_callbacks[i] == callback) {
@@ -280,8 +280,8 @@ bool ipKeyRecorder::play(u8** packet, int* groupFrames, int* phaseFrames) {
         value = readReplayCommandValue(command);
         kind = *command;
         for (j = 0; j < 8; ++j) {
-            CallBack* callback = m_callbacks[j];
-            if (callback != NULL && callback->process(kind, value)) break;
+            IKeyRecord_SyncCommandCallback* callback = m_callbacks[j];
+            if (callback != NULL && callback->notify_SyncCommand(kind, value)) break;
         }
         command += 4;
     }

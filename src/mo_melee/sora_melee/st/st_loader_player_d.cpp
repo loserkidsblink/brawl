@@ -10,6 +10,7 @@
 #include <gf/gf_memory_pool.h>
 #include <gm/gm_global_record.h>
 #include <st/stage.h>
+#include <sc/sc_melee_boot_param.h>
 #include <gm/gm_global.h>
 #include <gm/gm_global_mode_melee.h>
 #include <ft/ft_manager.h>
@@ -50,16 +51,6 @@ struct gmPlayerInitDataFlags1D {
     bool m_0x1D_1 : 1;
     bool m_0x1D_0 : 1;
 };
-
-// HYPOTHESIS: the current boot parameter of the melee scene (sora_scene bss 0x1738, s_currentBootParam of
-// sc_melee.cpp); bit 0x40 of its byte 0x10 marks a Wi-Fi match.
-struct scMeleeCurrentBootParam {
-    int m_unk0[4];
-    u8 m_unk10_7 : 1;
-    u8 m_isWifi : 1;
-    u8 : 6;
-};
-extern scMeleeCurrentBootParam lbl_1_bss_1738;
 
 // HYPOTHESIS: an IfPlayer method that sets up the HUD entry before the fighter appears (main.dol 0x800E0DCC, unnamed
 // in the map); it takes the same appear info as IfPlayer::appear (fn_800E08A0, see st_loader_sand_bag.cpp).
@@ -585,8 +576,8 @@ void stLoaderPlayer::entryInfoBefore() {
         info.m_state = 0;
     }
     info.m_name = initData->m_name[0] != 0 ? initData->m_name : NULL;
-    scMeleeCurrentBootParam* bootParam = &lbl_1_bss_1738;
-    if (bootParam != NULL && bootParam->m_isWifi && initData->m_state == 0) {
+    scMeleeBootParam* bootParam = &s_currentBootParam;
+    if (bootParam != NULL && bootParam->m_unk10_b6 && initData->m_state == 0) {
         muWifiInterfaceTask* wifi = g_muWifiInterfaceTask;
         u8 localPlayer;
         u8 area = wifi->getPlayerArea(initData->m_playerId, &localPlayer);
@@ -647,8 +638,8 @@ void stLoaderPlayer::entryInfo(bool useStock) {
         }
         info.m_teamNo = (u8)initData->m_teamNo;
         info.m_name = initData->m_name[0] != 0 ? initData->m_name : NULL;
-        scMeleeCurrentBootParam* bootParam = &lbl_1_bss_1738;
-        if (bootParam != NULL && bootParam->m_isWifi && initData->m_state == 0) {
+        scMeleeBootParam* bootParam = &s_currentBootParam;
+        if (bootParam != NULL && bootParam->m_unk10_b6 && initData->m_state == 0) {
             muWifiInterfaceTask* wifi = g_muWifiInterfaceTask;
             u8 localPlayer;
             u8 area = wifi->getPlayerArea(initData->m_playerId, &localPlayer);

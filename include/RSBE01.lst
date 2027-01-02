@@ -1002,8 +1002,8 @@ CC008000:WGPIPE
 8004B5E4:endRec__13ipKeyRecorderFv
 8004B608:startPlay__13ipKeyRecorderFi
 8004B738:endPlay__13ipKeyRecorderFv
-8004B780:addCallBack__13ipKeyRecorderFPQ213ipKeyRecorder8CallBack
-8004B848:removeCallBack__13ipKeyRecorderFPQ213ipKeyRecorder8CallBack
+8004B780:addCallBack__13ipKeyRecorderFP30IKeyRecord_SyncCommandCallback
+8004B848:removeCallBack__13ipKeyRecorderFP30IKeyRecord_SyncCommandCallback
 8004B88C:getCurrentFrameNo__13ipKeyRecorderFv
 8004B8BC:setSyncCommand__13ipKeyRecorderFUli
 8004B9CC:record__13ipKeyRecorderFv
@@ -14611,6 +14611,7 @@ CC008000:WGPIPE
 
 // .bss
 1,6,0:__global_destructor_chain
+1,6,1738:s_currentBootParam
 
 // sora_menu_main
 // .text

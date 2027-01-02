@@ -39,23 +39,15 @@ struct ipReplayHeader {
     u8 unk382[6];
 };
 
+class IKeyRecord_SyncCommandCallback;
+
 class ipKeyRecorder {
 public:
     enum Mode { Idle = 0, Playing = 1, Recording = 2 };
-    // HYPOTHESIS: interface/method spelling. Native playback calls the first
-    // virtual slot with a byte command and halfword argument, stopping at the
-    // first observer that returns nonzero. No callback lifetime is owned here.
-#ifdef SC_MELEE_FULL
-    // The map names the virtual notify_SyncCommand (and the run-time type information of its classes calls the base
-    // IKeyRecord_SyncCommandCallback).
-    struct CallBack { virtual bool notify_SyncCommand(u8 command, u16 value) = 0; };
-#else
-    struct CallBack { virtual int process(u8 command, u16 value) = 0; };
-#endif
     struct SyncCommand { u8 command; u8 unk1; u16 value; };
 
     int m_mode;
-    CallBack* m_callbacks[8];
+    IKeyRecord_SyncCommandCallback* m_callbacks[8];
     ipReplayHeader* m_buffer; // 24
     u8* m_cursor;
     u8* m_end;
@@ -96,8 +88,8 @@ public:
     bool endRec();
     bool startPlay(int chunk);
     bool endPlay();
-    bool addCallBack(CallBack* callback);
-    bool removeCallBack(CallBack* callback);
+    bool addCallBack(IKeyRecord_SyncCommandCallback* callback);
+    bool removeCallBack(IKeyRecord_SyncCommandCallback* callback);
     int getCurrentFrameNo();
     bool setSyncCommand(u32 command, int value);
     // HYPOTHESIS: spelling; the input-switch caller and mode guard prove this

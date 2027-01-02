@@ -55,7 +55,7 @@ void gfFileIOManager::syncCallback(u8 command, u16 value) {
 }
 
 void gfFileIOManager::ipSwitchCallback() {
-    ipSwitch::getInstance()->m_keyRecorder->addCallBack((ipKeyRecorder::CallBack*)&s_replayCallback);
+    ipSwitch::getInstance()->m_keyRecorder->addCallBack(&s_replayCallback);
 }
 
 // A sync command from the replay recorder: marks the pending read request with the matching checksum as released, or

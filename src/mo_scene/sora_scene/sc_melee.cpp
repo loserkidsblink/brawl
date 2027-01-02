@@ -1,4 +1,8 @@
 #define SC_MELEE_FULL
+// Declare the task and scene before the operators, as in sc_edit.cpp, for RTTI order.
+#define SC_MELEE_FORWARD_OPERATORS
+#include <gf/gf_task.h>
+#include <sc/sc_melee.h>
 #include <ef/ef_screen.h>
 #include <ft/ft_manager.h>
 #include <gf/gf_application.h>
@@ -21,8 +25,9 @@
 #include <mu/wifi/mu_wifi_interface.h>
 #include <ph/ph_Interface.h>
 #include <string.h>
-#include <sc/sc_melee.h>
 #include <sc/sc_melee_local.h>
+#include <st/operator/st_operator_rule_melee.h>
+#include <st/operator/st_operator_drop_item.h>
 #include <snd/snd_bgm.h>
 #include <snd/snd_system.h>
 #include <so/so_world.h>
@@ -55,10 +60,10 @@
 #include <st/loader/st_loader_sand_bag.h>
 #include <st/operator/st_operator_adv_bgm.h>
 #include <st/operator/st_operator_appearance_fighter_kumite.h>
-#include <st/operator/st_operator_appearance_helper.h>
+#include <st/operator/st_operator_defeat_boss.h>
 #include <st/operator/st_operator_debug_reset_fighter.h>
 #include <st/operator/st_operator_debug_stage_pause.h>
-#include <st/operator/st_operator_defeat_boss.h>
+#include <st/operator/st_operator_appearance_helper.h>
 #include <st/operator/st_operator_drop_item_for_event.h>
 #include <st/operator/st_operator_end_production.h>
 #include <st/operator/st_operator_fighter_change.h>
@@ -78,6 +83,13 @@
 #include <st/st_event_rule_grow_up.h>
 #include <st/stage.h>
 #include <types.h>
+#include <sc/sc_melee_boot_param.h>
+
+// Same network operator destructor as sc_edit.cpp.
+inline stOperatorNetwork::~stOperatorNetwork() { }
+
+// The physics singleton is defined as an array in ph_Interface.cpp.
+extern phInterface* lbl_8049DEC8[1];
 
 // A static pair of the module that its initializer function fills in (the same shape as the one of scButton).
 // HYPOTHESIS: the names; the pairs are not read in this unit.
@@ -92,46 +104,15 @@ static scMeleeEntry s_entryShown(0xFF, 1);
 // The melee mode the scene keeps while it runs; the other melee scenes copy it from GameGlobal as well.
 gmGlobalModeMelee lbl_1_bss_90;
 // The notification the replay recorder sends when a sync command arrives; it remembers the command 6.
-class NoContest_IKeyRecord_SyncCommandCallback : public ipKeyRecorder::CallBack {
+class NoContest_IKeyRecord_SyncCommandCallback : public IKeyRecord_SyncCommandCallback {
 public:
-    virtual bool notify_SyncCommand(u8 command, u16 value);
+    virtual int notify_SyncCommand(u8 command, u16 value);
     u8 m_unk4;
 };
 
 // The result of the sudden death; process merges it into the result of the match.
 static gmResultInfo s_suddenDeathResult;
 
-// HYPOTHESIS: one entry of the table of boot parameters (five words) that the current boot parameter is taken from.
-struct scMeleeBootParam {
-    union {
-        int m_unk[5];
-        struct {
-            int m_unk0;
-            int m_unk4;         // what the scene starts with
-            u32 m_gameMode;     // the game mode a replay of the entry runs in
-            int m_unkC;         // what a replay starts with
-            u8 m_unk10_b7 : 1;  // an online match
-            u8 m_unk10_b6 : 1;
-            u8 m_unk10_b5 : 1;
-            u8 m_unk10_b4 : 1;
-            u8 m_unk10_b3 : 1;
-            u32 m_unk10_b2 : 1;
-            bool m_unk10_b1 : 1;
-            u8 m_unk10_b0 : 1;
-            bool m_unk11_b7 : 1;
-            u8 m_unk11_b0 : 7;
-        };
-    };
-    // Word by word, the way every copy of an entry is made.
-    scMeleeBootParam& operator=(const scMeleeBootParam& other) {
-        m_unk[0] = other.m_unk[0];
-        m_unk[1] = other.m_unk[1];
-        m_unk[2] = other.m_unk[2];
-        m_unk[3] = other.m_unk[3];
-        m_unk[4] = other.m_unk[4];
-        return *this;
-    }
-};
 static scMeleeBootParam s_bootParams[34] = {
     { { 0, 5, 0, 5, 0x02800000 } },
     { { 1, 1, 0, 0, 0x02800000 } },
@@ -168,7 +149,7 @@ static scMeleeBootParam s_bootParams[34] = {
     { { 32, 0, 32, 0, 0x00000000 } },
     { { 33, 0, 33, 0, 0x00800000 } },
 };
-static scMeleeBootParam s_currentBootParam;
+scMeleeBootParam s_currentBootParam;
 static NoContest_IKeyRecord_SyncCommandCallback s_noContest;
 
 // HYPOTHESIS: the structure the boot parameter number comes from (the high six bits of its byte 8).
@@ -309,23 +290,6 @@ void scMelee::clearInstance() {
     fn_8009C61C(CameraController::getInstance());
     m_unkE8 = 0;
     s_noContest.m_unk4 = 0;
-}
-
-void scMelee::createManagers() {
-    if (g_HeapInfos[0xD].m_name != NULL) {
-        phInterface* physics = new (Heaps::Physics) phInterface();
-        phInterface::s_instance = physics;
-        static_cast<gfTask*>(physics)->init();
-    }
-    g_ftManager->setDefault();
-    g_ftManager->start();
-    scMeleeItemSets* sets = reinterpret_cast<scMeleeItemSets*>(g_GameGlobal->m_stageData);
-    sets->m_sets[0].m_num = 0;
-    sets->m_sets[1].m_num = 0;
-    sets->m_sets[2].m_num = 0;
-    sets->m_sets[3].m_num = 0;
-    g_gfSceneRoot->unk465_5 = 0;
-    reinterpret_cast<scMeleeFileIOFlags*>(g_gfFileIOManager)->m_unk98_b4 = 0;
 }
 
 extern "C" void fn_8011031C(gmPlayerInitData* player);
@@ -2703,8 +2667,8 @@ void scMelee::quitRemove(bool unk) {
                 m_stageEvent->destroy();
             }
             if (g_HeapInfos[0xD].m_name != NULL) {
-                phInterface::s_instance->removeHavokSystem();
-                phInterface::s_instance->deleteInstance();
+                lbl_8049DEC8[0]->removeHavokSystem();
+                lbl_8049DEC8[0]->deleteInstance();
             }
             m_handle1 = scMeleeHandle(1, 0xD33);
             goto wait;
@@ -2835,6 +2799,36 @@ void scMelee::quitRemove(bool unk) {
     } while (unk && m_handle1.m_id != 2);
 }
 
+void scMelee::createManagers() {
+    if (g_HeapInfos[0xD].m_name != NULL) {
+        phInterface* physics = new (Heaps::Physics) phInterface();
+        lbl_8049DEC8[0] = physics;
+        static_cast<gfTask*>(physics)->init();
+    }
+    g_ftManager->setDefault();
+    g_ftManager->start();
+    scMeleeItemSets* sets = reinterpret_cast<scMeleeItemSets*>(g_GameGlobal->m_stageData);
+    sets->m_sets[0].m_num = 0;
+    sets->m_sets[1].m_num = 0;
+    sets->m_sets[2].m_num = 0;
+    sets->m_sets[3].m_num = 0;
+    g_gfSceneRoot->unk465_5 = 0;
+    reinterpret_cast<scMeleeFileIOFlags*>(g_gfFileIOManager)->m_unk98_b4 = 0;
+}
+
+void scMelee::setCurrentBootParam(void* param) {
+    scMeleeBootParam* entry = getBootParam(static_cast<scMeleeBootInfo*>(param)->m_index);
+    if (entry != NULL) {
+        s_currentBootParam = *entry;
+    } else {
+        s_currentBootParam = s_bootParams[0];
+    }
+}
+
+// HYPOTHESIS: the rate of the event 0x12 by its difficulty.
+static float s_eventRates[3] = { 2.0f, 1.5f, 1.5f };
+
+// Sets the rule and the tuning of the event that is played.
 void scMelee::fixSubcolor() {
     gmGlobalModeMelee* mode = g_GameGlobal->m_modeMelee;
     gmPlayerInitData* player = mode->m_playersInitData;
@@ -2861,21 +2855,8 @@ void scMelee::fixSubcolor() {
     }
 }
 
-void scMelee::setCurrentBootParam(void* param) {
-    scMeleeBootParam* entry = getBootParam(static_cast<scMeleeBootInfo*>(param)->m_index);
-    if (entry != NULL) {
-        s_currentBootParam = *entry;
-    } else {
-        s_currentBootParam = s_bootParams[0];
-    }
-}
-
-// HYPOTHESIS: the rate of the event 0x12 by its difficulty.
-static float s_eventRates[3] = { 2.0f, 1.5f, 1.5f };
-
-// Sets the rule and the tuning of the event that is played.
 void scMelee::startEvent() {
-    OSReport("[scMelee] startEvent EventID:0x%02X PlayeMode:%s\n", lbl_1_bss_90.m_meleeInitData.m_event, lbl_1_bss_90.m_meleeInitData.m_event & 0x80 ? "2P" : "1P");
+    OSReport("[scMelee] startEvent EventId:0x%02X  PlayeMode:%s\n", lbl_1_bss_90.m_meleeInitData.m_event, lbl_1_bss_90.m_meleeInitData.m_event & 0x80 ? "2P" : "1P");
     stOperatorRuleMelee* rule = static_cast<stOperatorRuleMelee*>(m_operatorRuleGameMode);
     int level = lbl_1_bss_90.m_meleeInitData.m_level;
     level = level < 0 ? 0 : level;
@@ -3163,7 +3144,7 @@ void scMelee::startEvent() {
     }
 }
 
-bool NoContest_IKeyRecord_SyncCommandCallback::notify_SyncCommand(u8 command, u16 value) {
+inline int NoContest_IKeyRecord_SyncCommandCallback::notify_SyncCommand(u8 command, u16 value) {
     if (command != 6) {
         return false;
     }

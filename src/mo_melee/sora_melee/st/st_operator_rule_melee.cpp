@@ -118,7 +118,7 @@ stOperatorRuleMelee::stOperatorRuleMelee(u8 isNetwork) {
             lbl_27_bss_59A0.m_isRequested = false;
             lbl_27_bss_59A0.m_mode = 0;
             lbl_27_bss_59A0.m_keepMask = 0;
-            ipSwitch::getInstance()->m_keyRecorder->addCallBack(reinterpret_cast<ipKeyRecorder::CallBack*>(&lbl_27_bss_59A0));
+            ipSwitch::getInstance()->m_keyRecorder->addCallBack(&lbl_27_bss_59A0);
         }
     }
     m_state = 0;
@@ -188,7 +188,7 @@ stOperatorRuleMelee::~stOperatorRuleMelee() {
             lbl_27_bss_59A0.m_isRequested = false;
             lbl_27_bss_59A0.m_mode = 0;
             lbl_27_bss_59A0.m_keepMask = 0;
-            ipSwitch::getInstance()->m_keyRecorder->removeCallBack(reinterpret_cast<ipKeyRecorder::CallBack*>(&lbl_27_bss_59A0));
+            ipSwitch::getInstance()->m_keyRecorder->removeCallBack(&lbl_27_bss_59A0);
         }
     }
     lbl_27_bss_59A8 = NULL;
