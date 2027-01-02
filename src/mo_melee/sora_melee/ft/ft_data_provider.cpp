@@ -1266,3 +1266,5 @@ void ftDataProvider::ftDataTaskResource::init(const char* path, long kind, u8 p3
 
 static itGenSheetKind s_sheet0(Stages::srStageKind(0xFF), 0);
 static itGenSheetKind s_sheet1(Stages::srStageKind(0xFF), 1);
+
+ftDataProvider* g_ftDataProvider;

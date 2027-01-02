@@ -1375,6 +1375,8 @@ void ftEntry::process() {
 
 void ftEntryEventObserver::notifyEventPartnerResourcePrepared() { }
 
+ftEntryManager* g_ftEntryManager;
+
 ftEntryManager::ftEntryManager(int entryCapacity) : m_entries(NULL), m_entryCount(entryCapacity) {
     m_entryIdCounter = 1;
     m_isProcessHeartSwap = false;

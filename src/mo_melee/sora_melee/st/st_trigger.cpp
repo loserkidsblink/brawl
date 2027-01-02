@@ -119,6 +119,8 @@ char lbl_27_data_4BBFC[] = "= Trigger Status Info. \n";
 char lbl_27_data_4BC18[] = "\x1b[31mTriggerID=%-5d TriggerAttr=%-2d ObserverFlag=%-2d \x1b[00m \n";
 char lbl_27_data_4BC58[] = "TriggerID=%-5d TriggerAttr=%-2d ObserverFlag=%-2d \n";
 
+stTriggerMng* g_stTriggerMng;
+
 stTriggerMng::stTriggerMng(const char* taskName) : gfTask(taskName, Category_Ground, 1, 0xD, true) {
     m_enemyCreateList = NULL;
     m_enemyCreateNum = 0;

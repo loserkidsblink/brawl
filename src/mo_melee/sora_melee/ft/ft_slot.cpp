@@ -911,6 +911,8 @@ static inline void clearResIds(ftSlotManager::ResIds& ids) {
     ids.unk114 = 0xFFFF;
 }
 
+ftSlotManager* g_ftSlotManager;
+
 ftSlotManager::ftSlotManager(int slotCapacity) : m_slots(NULL), m_slotCount(slotCapacity) {
     g_ftSlotManager = this;
     unk74 = 0xFFFF;
