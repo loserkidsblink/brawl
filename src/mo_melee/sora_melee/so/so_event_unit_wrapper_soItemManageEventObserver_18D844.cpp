@@ -2,14 +2,15 @@
 
 class soItemManageEventObserver;
 
-// Stand-in for the wrapper: only the functions that live in this unit are defined here.
+// The first live wrapper methods and the associated vtable are emitted in this unit.
 template <>
 class soEventUnitWrapper<soItemManageEventObserver> : public soEventUnit {
 public:
-    // Declared first and defined nowhere, so the table stays outside this unit.
-    virtual void unitKey();
     virtual s16 getEventId();
     virtual ~soEventUnitWrapper();
+
+    virtual s16 addObserverSub(soItemManageEventObserver*, s8) = 0;
+    virtual soInstanceManagerFullProperty<soItemManageEventObserver*>* getObserverListSub() = 0;
 
     bool isValid() const { return m_managerID != -1; }
 
