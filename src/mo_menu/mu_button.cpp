@@ -1692,3 +1692,10 @@ void muButtonTask::mainStepExit(muButtonTask* task) {
         task->m_work->m_scene->unkD8_b5 = false;
     }
 }
+
+// BYTES: Six unreferenced words follow the shared 9.0f and 20.0f frame constants.
+// HYPOTHESIS: More frame values, a high bit flag and a count. The two integer types are uncertain.
+extern const float lbl_2_rodata_1580[3] = { 20.0f, 9.0f, 9.0f };
+extern const u32 lbl_2_rodata_158C = 0x80000000;
+extern const float lbl_2_rodata_1590 = 37.0f;
+extern const int lbl_2_rodata_1594 = 23;
