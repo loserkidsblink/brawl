@@ -1,3 +1,4 @@
+#define GF_SEQUENCE_PURE_VIRTUALS // opt-in: see include/gf/gf_scene.h
 #define SQ_ADVENTURE_IMPL
 #include <types.h>
 
@@ -23,6 +24,7 @@ namespace std {
     template <size_t N>
     class __bitset_base {
     public:
+        static u32 zero;
         void set(size_t pos, bool val) {
             size_t i = pos / (sizeof(size_t) * 8);
             size_t mask = 1 << (pos % (sizeof(size_t) * 8));
@@ -32,7 +34,7 @@ namespace std {
                 data[i] &= ~mask;
             }
         }
-        void reset() { fill_n(data, N, 0); }
+        void reset() { fill_n(data, N, zero); }
         void reset(size_t pos) {
             size_t i = pos / (sizeof(size_t) * 8);
             data[i] &= ~(1 << ((int)pos & (sizeof(size_t) * 8 - 1)));
@@ -149,11 +151,8 @@ sqAdventure* sqAdventure::create() {
     return new (Heaps::GlobalMode) sqAdventure("sqAdventure");
 }
 
-void srReportLessRelease(const char* format, ...) {
-}
-
-void srReportLessMastar(const char* format, ...) {
-}
+void srReportLessRelease(const char* format, ...);
+void srReportLessMastar(const char* format, ...);
 
 // HYPOTHESIS: the figure of each fighter (0x23 for one that has none).
 static const u8 lbl_1_rodata_D70[] = {
@@ -500,30 +499,6 @@ static u32 lbl_1_bss_1A54;
 static int lbl_1_bss_1A58;
 static u8 lbl_1_bss_1A5C;
 
-s32 sqAdventure::getStartStepId(s32 index) {
-    if (index < 0 || index > 33) {
-        return 0;
-    }
-    bool found = false;
-    for (s32 i = 0; ; ++i) {
-        if (found) {
-            if (lbl_1_rodata_1378[i].unk0 == 0 ||
-                lbl_1_rodata_1378[i].unk0 == 1 ||
-                lbl_1_rodata_1378[i].unk0 == 3 ||
-                lbl_1_rodata_1378[i].unk0 == 4 ||
-                lbl_1_rodata_1378[i].unk0 == 27) {
-                return lbl_1_rodata_1378[i].m_step->m_id;
-            }
-        } else if (lbl_1_rodata_1378[i].unk0 == 22) {
-            if (index == lbl_1_rodata_1378[i].unk4 - 1) {
-                found = true;
-            }
-        }
-    }
-}
-
-extern u32 lbl_1_data_7F20;
-
 // The character number of the character selection for a fighter, and the colour file of one of its costumes.
 class muMenu {
 public:
@@ -566,6 +541,12 @@ static inline int getFigureKind(int kind) {
     }
     return figure;
 }
+
+// BYTES: the order of these instantiations determines the order of the range-check messages.
+template std::bitset<51>& std::bitset<51>::set(size_t, bool);
+template std::bitset<51>& std::bitset<51>::reset(size_t);
+template std::bitset<10>& std::bitset<10>::reset(size_t);
+template std::bitset<10>& std::bitset<10>::set(size_t, bool);
 
 static inline void setFigures(gmAdvData* figureData) {
     for (u32 j = 0; j < figureData->unk4898.size(); j++) {
@@ -720,7 +701,7 @@ void sqAdventure::start() {
     advData->_607[1] = 0;
     setTeamMember(0);
     figureData = g_GameGlobal->m_advData;
-    std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+    figureData->unk48A0.reset();
     setFigures(figureData);
     gmGlobalModeMelee* mode = g_GameGlobal->m_modeMelee;
     for (i = 0; i < 4; i++) {
@@ -1291,7 +1272,7 @@ void sqAdventure::setNext() {
                     setFigureTeamMember();
                     {
                         gmAdvData* figureData = getAdvData();
-                        std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                        figureData->unk48A0.reset();
                         setFigures(figureData);
                     }
                     unk10 += (u8)lbl_1_rodata_1378[unk10].unk4;
@@ -1343,14 +1324,14 @@ void sqAdventure::setNext() {
                     setTeamMember(lbl_1_bss_1A4C + 1);
                     {
                         gmAdvData* figureData = getAdvData();
-                        std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                        figureData->unk48A0.reset();
                         setFigures(figureData);
                     }
                 } else {
                     setFigureTeamMember();
                     {
                         gmAdvData* figureData = getAdvData();
-                        std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                        figureData->unk48A0.reset();
                         setFigures(figureData);
                     }
                 }
@@ -1627,7 +1608,7 @@ void sqAdventure::setNext() {
                 setFigureTeamMember();
                 {
                     gmAdvData* figureData = getAdvData();
-                    std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                    figureData->unk48A0.reset();
                     setFigures(figureData);
                 }
                 unk8 = 0x2D;
@@ -1651,7 +1632,7 @@ void sqAdventure::setNext() {
                 setFigureTeamMember();
                 {
                     gmAdvData* figureData = getAdvData();
-                    std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                    figureData->unk48A0.reset();
                     setFigures(figureData);
                 }
                 break;
@@ -1670,7 +1651,7 @@ void sqAdventure::setNext() {
                 setFigureTeamMember();
                 {
                     gmAdvData* figureData = getAdvData();
-                    std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                    figureData->unk48A0.reset();
                     setFigures(figureData);
                 }
                 unkC = 0x24;
@@ -1713,7 +1694,7 @@ void sqAdventure::setNext() {
             setHideTeamMember();
             {
                 gmAdvData* figureData = getAdvData();
-                std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                figureData->unk48A0.reset();
                 setFigures(figureData);
             }
             releaseHideElement();
@@ -1748,7 +1729,7 @@ void sqAdventure::setNext() {
             setFigureTeamMember();
             {
                 gmAdvData* figureData = getAdvData();
-                std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                figureData->unk48A0.reset();
                 setFigures(figureData);
             }
             releaseHideElement();
@@ -1806,7 +1787,7 @@ void sqAdventure::setNext() {
         case 0x20:
             {
                 gmAdvData* figureData = getAdvData();
-                std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                figureData->unk48A0.reset();
                 setFigures(figureData);
             }
             advData->m_flags.m_unk4 = 0;
@@ -1993,7 +1974,7 @@ void sqAdventure::setNext() {
                 setFigureTeamMember();
                 {
                     gmAdvData* figureData = getAdvData();
-                    std::fill_n((u32*)&figureData->unk48A0, 2, lbl_1_data_7F20);
+                    figureData->unk48A0.reset();
                     setFigures(figureData);
                 }
             }
@@ -2058,6 +2039,9 @@ void sqAdventure::setNext() {
             break;
         }
     }
+}
+
+void srReportLessRelease(const char* format, ...) {
 }
 
 void sqAdventure::exit() {
@@ -2521,9 +2505,78 @@ void sqAdventure::setAdventureCondition() {
     fn_80051680();
 }
 
-
 // Sets up the fight against one of the three hidden challengers, which take turns: the first player against the
 // challenger as a CPU on its stage.
+void srReportLessMastar(const char* format, ...) {
+}
+
+namespace jj_305DC {
+// The result scene as this function fills it (scAdvResult; its members are private).
+struct Obj {
+    virtual void v0();
+    virtual void v1();
+    virtual void v2();
+    virtual void v3();
+    virtual void v4();
+    virtual void v5();
+    virtual void v6();
+    virtual void v7();
+    virtual void call(s32);
+};
+struct Self {
+    u8 pad0[0x10];
+    u32 f10;
+    u32 f14;
+    u32 f18;
+    u8 pad1c[4];
+    Obj o20;
+    u8 pad24[0x10];
+    Obj o34;
+    u8 pad38[0x10];
+    Obj o48;
+};
+// resultInit of the map: hands the items, the coins and the scores of the stage to the result scene.
+}
+
+void sqAdventure::resultInit(scAdvResult* scene) {
+    jj_305DC::Self* self = (jj_305DC::Self*)scene;
+    gmAdvData* advData = g_GameGlobal->m_advData;
+    adKeepManager::getInstance()->useStageClearInTiming();
+    for (u32 idx = 0; idx < adKeepManager::getInstance()->getAdGotRareItemNum(); idx++) {
+        u32 j;
+        u8 n;
+        s32 d;
+        adKeepRareItem* e = adKeepManager::getInstance()->getAdGotRareItem(idx);
+        if (e->unk0 == 0x17) {
+            j = 0;
+            n = e->unk8;
+            d = e->unk4;
+            for (; j < n; j++) {
+                self->o20.call(d);
+            }
+        }
+        if (e->unk0 == 0x33) {
+            j = 0;
+            n = e->unk8;
+            d = e->unk4;
+            for (; j < n; j++) {
+                self->o34.call(d);
+            }
+        }
+        if (e->unk0 == 0xB) {
+            j = 0;
+            n = e->unk8;
+            s32 d2 = e->unk4;
+            for (; j < n; j++) {
+                self->o48.call(d2);
+            }
+        }
+    }
+    self->f10 = advData->m_stageCoin;
+    self->f14 = advData->unk4910;
+    self->f18 = advData->unk60C;
+}
+
 void sqAdventure::setAdventureMeleeCondition() {
     gmGlobalModeMelee* mode = g_GameGlobal->getGlobalVsMeleeCondition();
     gmAdvData* advData = getAdvData();
@@ -2911,74 +2964,30 @@ void sqAdventure::calculateClearPercent() {
 }
 
 // TODO: clean up, give variables real names
-namespace jj_305DC {
-// The result scene as this function fills it (scAdvResult; its members are private).
-struct Obj {
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void call(s32);
-};
-struct Self {
-    u8 pad0[0x10];
-    u32 f10;
-    u32 f14;
-    u32 f18;
-    u8 pad1c[4];
-    Obj o20;
-    u8 pad24[0x10];
-    Obj o34;
-    u8 pad38[0x10];
-    Obj o48;
-};
-// resultInit of the map: hands the items, the coins and the scores of the stage to the result scene.
-}
 
-void sqAdventure::resultInit(scAdvResult* scene) {
-    jj_305DC::Self* self = (jj_305DC::Self*)scene;
-    gmAdvData* advData = g_GameGlobal->m_advData;
-    adKeepManager::getInstance()->useStageClearInTiming();
-    for (u32 idx = 0; idx < adKeepManager::getInstance()->getAdGotRareItemNum(); idx++) {
-        u32 j;
-        u8 n;
-        s32 d;
-        adKeepRareItem* e = adKeepManager::getInstance()->getAdGotRareItem(idx);
-        if (e->unk0 == 0x17) {
-            j = 0;
-            n = e->unk8;
-            d = e->unk4;
-            for (; j < n; j++) {
-                self->o20.call(d);
+// TODO: clean up, give variables real names
+s32 sqAdventure::getStartStepId(s32 index) {
+    if (index < 0 || index > 33) {
+        return 0;
+    }
+    bool found = false;
+    for (s32 i = 0; ; ++i) {
+        if (found) {
+            if (lbl_1_rodata_1378[i].unk0 == 0 ||
+                lbl_1_rodata_1378[i].unk0 == 1 ||
+                lbl_1_rodata_1378[i].unk0 == 3 ||
+                lbl_1_rodata_1378[i].unk0 == 4 ||
+                lbl_1_rodata_1378[i].unk0 == 27) {
+                return lbl_1_rodata_1378[i].m_step->m_id;
             }
-        }
-        if (e->unk0 == 0x33) {
-            j = 0;
-            n = e->unk8;
-            d = e->unk4;
-            for (; j < n; j++) {
-                self->o34.call(d);
-            }
-        }
-        if (e->unk0 == 0xB) {
-            j = 0;
-            n = e->unk8;
-            s32 d2 = e->unk4;
-            for (; j < n; j++) {
-                self->o48.call(d2);
+        } else if (lbl_1_rodata_1378[i].unk0 == 22) {
+            if (index == lbl_1_rodata_1378[i].unk4 - 1) {
+                found = true;
             }
         }
     }
-    self->f10 = advData->m_stageCoin;
-    self->f14 = advData->unk4910;
-    self->f18 = advData->unk60C;
 }
 
-// TODO: clean up, give variables real names
 namespace jj_326E0 {
 
 extern "C" {
@@ -2993,41 +3002,19 @@ int fprintf(void*, const char*, ...);
 void abort() __attribute__((noreturn));
 extern char __files[];
 }
-
-extern char lbl_1_data_62D0[];
-
-struct BitPosition {
-    unsigned int* bits;
-    unsigned int index;
-};
-
-static inline bool testBitValue(BitPosition pos)
-{
-    if (pos.index >= 0x33) {
-        fprintf(__files + 0xA0, lbl_1_data_62D0);
-        abort();
-    }
-    return (pos.bits[pos.index / 32] & (1U << (pos.index % 32))) != 0;
-}
-
-static inline bool testBit(unsigned int* bits, unsigned int index)
-{
-    BitPosition pos = { bits, index };
-    return testBitValue(pos);
-}
-
 }
 
 void sqAdventure::releaseHideElement() {
     using namespace jj_326E0;
-    char* adventure = (char*)g_GameGlobal->m_advData;
+    gmAdvData* advData = g_GameGlobal->m_advData;
+    char* adventure = (char*)advData;
     unsigned int* menu = getInfoAppFlag__10GameGlobalFv(g_GameGlobal);
     char* record = (char*)g_GameGlobal->m_record;
     unsigned int* flags = (unsigned int*)(record + 0x7F4);
     unsigned int* other = getStageAppFlag__10GameGlobalFv(g_GameGlobal);
 
     for (unsigned int i = 0; i < 0x33; ++i) {
-        if (testBit((unsigned int*)(adventure + 0x4898), i)) {
+        if (advData->unk4898[i]) {
             flags[2 + i / 32] |= 1U << (i % 32);
         }
     }
@@ -3101,3 +3088,8 @@ void sqAdventure::releaseHideElement() {
         gmSetRecSealRareBit__FUc(0x20);
 }
 
+// BYTES: the two-word bitsets share the zero in .data used by fill_n.
+// This follows the scene type information and precedes the bitset diagnostic strings.
+#pragma explicit_zero_data on
+template <size_t N>
+u32 std::__bitset_base<N>::zero = 0;

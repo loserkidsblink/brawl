@@ -14586,6 +14586,7 @@ CC008000:WGPIPE
 1,5,5F20:__RTTI__9scAdvDiff
 1,5,6010:__vt__9scAdvName
 1,5,6040:__RTTI__9scAdvName
+1,5,6248:__RTTI__8scAdvMap
 1,5,6400:__vt__11scAdvVisual
 1,5,6430:__RTTI__11scAdvVisual
 1,5,64B0:__vt__11scAdvResult
