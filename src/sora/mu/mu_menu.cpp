@@ -1,23 +1,9 @@
 #include <gm/gm_global.h>
 #include <gm/gm_lib.h>
 #include <gf/gf_pad_system.h>
+#include <mu/mu_menu_data.h>
 #include <mu/mu_menu_strings.h>
 #include <types.h>
-
-// Per-character CSS table entry (16 bytes). Stored at lbl_80455458, indexed by CSS selection kind (selchkind).
-struct muCharColorInfo {
-    u8 gmCharacterKind; // 0xFF if none
-    u8 gmCharacterKind2; // alternate (e.g. Pokemon Trainer's sub-characters)
-    u8 muCharKind;
-    u8 stockchkind;
-    u32 unk4;
-    const u8* colors; // pairs of {charColorNo, fighterColorFileNo}, terminated by charColorNo == 0xC
-    u8 isLarge : 1;
-    u8 unkC : 7;
-    u8 unkD[3];
-};
-
-extern muCharColorInfo lbl_80455458[];
 
 // 3 bytes per MuCharKind (36 entries).
 struct muCharKindInfo {
@@ -30,22 +16,6 @@ extern const muCharKindInfo s_muCharKindInfo[];
 // {gmCharacterKind, muCharKind} overrides.
 extern const u8 s_muCharKindOverrides[7][2];
 static const u8 s_teamColorNo[8] = {0, 1, 3};
-
-// Stock icon / voice table entry (16 bytes), 61 entries. Stored at lbl_804556D8.
-struct muStockInfo {
-    u8 unk0;
-    u8 unk1;
-    u8 gmCharacterKind;
-    u8 gmCharacterKind2;
-    u8 unk4;
-    u8 unk5[3];
-    u32 voice;
-    u8 voiceLengthE;
-    u8 voiceLengthJ;
-    u8 unkE[2];
-};
-
-extern muStockInfo lbl_804556D8[];
 
 // Stage table entry (4 bytes), 41 entries.
 struct muStageInfo {
@@ -63,13 +33,6 @@ extern const u8 s_muStageKindOverrides[10][2];
 struct GameGlobal;
 extern GameGlobal* g_GameGlobal;
 extern "C" int isLanguageJp__10GameGlobalFv(GameGlobal*);
-
-// 8 bytes per entry. Stored at lbl_80455AA8.
-struct muEntry8 {
-    u32 unk0;
-    u32 unk4;
-};
-extern muEntry8 lbl_80455AA8[];
 
 class muMenu {
 public:
@@ -133,7 +96,7 @@ int muMenu::exchangeGmCharacterKindToMuCharKind(int gmCharacterKind) {
 int muMenu::exchangeMuCharKindToMuSelchkind(int muCharKind, int, int) {
     int i;
     for (i = 0; i < 40; i++) {
-        if (muCharKind == lbl_80455458[i].muCharKind) {
+        if (muCharKind == g_muCharColors[i].muCharKind) {
             break;
         }
     }
@@ -141,7 +104,7 @@ int muMenu::exchangeMuCharKindToMuSelchkind(int muCharKind, int, int) {
 }
 
 int muMenu::exchangeMuSelchkindToMuCharKind(int selchkind, int, int) {
-    return lbl_80455458[selchkind].muCharKind;
+    return g_muCharColors[selchkind].muCharKind;
 }
 
 int muMenu::exchangeMuCharKindToMuStockchkind(int muCharKind, int, int) {
@@ -191,7 +154,7 @@ void muMenu::setCharRefered(int muCharKind, int, int) {
 int muMenu::findCharTeamColorNo(int selchkind, int teamColor, int colorNo) {
     int want = s_teamColorNo[teamColor];
     for (; colorNo < getNumCharColor(selchkind, 0, 0); colorNo++) {
-        if (want == lbl_80455458[selchkind].colors[colorNo * 2]) {
+        if (want == g_muCharColors[selchkind].colors[colorNo * 2]) {
             break;
         }
     }
@@ -209,7 +172,7 @@ int muMenu::getInfoMsgID(int idx, int, int) {
 int muMenu::exchangeGmCharacterKind2MuStockchkind(int gmCharacterKind) {
     int i;
     for (i = 0; i < 61; i++) {
-        if (gmCharacterKind == lbl_804556D8[i].gmCharacterKind || gmCharacterKind == lbl_804556D8[i].gmCharacterKind2) {
+        if (gmCharacterKind == g_muStockInfo[i].gmCharacterKind || gmCharacterKind == g_muStockInfo[i].gmCharacterKind2) {
             break;
         }
     }
@@ -220,7 +183,7 @@ int muMenu::exchangeGmCharacterKind2MuStockchkind(int gmCharacterKind) {
 }
 
 int muMenu::exchangeGmCharacterKind2Something(int gmCharacterKind) {
-    return lbl_804556D8[gmCharacterKind].unk0;
+    return g_muStockInfo[gmCharacterKind].unk0;
 }
 
 int muMenu::exchangeMuStageKindToSrStageKind(int muStageKind, int, int) {
@@ -251,13 +214,13 @@ int muMenu::exchangeMuStageKindToMsgID(int muStageKind, int, int) {
 }
 
 extern "C" int fn_800AF6F0(int idx) {
-    return lbl_804556D8[idx].unk4;
+    return g_muStockInfo[idx].unk4;
 }
 
 int muMenu::exchangeGmCharacterKind2MuSelchkind(int gmCharacterKind) {
     int i;
     for (i = 0; i < 40; i++) {
-        if (gmCharacterKind == lbl_80455458[i].gmCharacterKind || gmCharacterKind == lbl_80455458[i].gmCharacterKind2) {
+        if (gmCharacterKind == g_muCharColors[i].gmCharacterKind || gmCharacterKind == g_muCharColors[i].gmCharacterKind2) {
             break;
         }
     }
@@ -265,7 +228,7 @@ int muMenu::exchangeGmCharacterKind2MuSelchkind(int gmCharacterKind) {
 }
 
 int muMenu::exchangeMuSelchkind2GmCharacterKind(int selchkind) {
-    u32 kind = lbl_80455458[selchkind].gmCharacterKind;
+    u32 kind = g_muCharColors[selchkind].gmCharacterKind;
     if (kind == 0xFF) {
         kind = 0x3E;
     }
@@ -273,32 +236,32 @@ int muMenu::exchangeMuSelchkind2GmCharacterKind(int selchkind) {
 }
 
 int muMenu::exchangeMuSelchkind2MuStockchkind(int selchkind) {
-    return lbl_80455458[selchkind].stockchkind;
+    return g_muCharColors[selchkind].stockchkind;
 }
 
 int muMenu::exchangeMuSelchkind2MuStockchkind(int selchkind, int, int) {
-    return lbl_80455458[selchkind].unk4;
+    return g_muCharColors[selchkind].selectVoice;
 }
 
 int muMenu::exchangeSelchkind2SelCharVoice(int selchkind) {
-    return lbl_804556D8[selchkind].voice;
+    return g_muStockInfo[selchkind].voice;
 }
 
 int muMenu::exchangeSelchkind2SelCharNarrationSndID(int selchkind, int, int) {
-    muStockInfo& stock = lbl_804556D8[lbl_80455458[selchkind].stockchkind];
+    muStockInfo& stock = g_muStockInfo[g_muCharColors[selchkind].stockchkind];
     return stock.voice;
 }
 
 int muMenu::exchangeSelCharVoice2SelCharVoiceLengthE(int voice) {
-    return lbl_804556D8[voice].voiceLengthE;
+    return g_muStockInfo[voice].voiceLengthE;
 }
 
 int muMenu::exchangeSelCharVoice2SelCharVoiceLengthJ(int voice) {
-    return lbl_804556D8[voice].voiceLengthJ;
+    return g_muStockInfo[voice].voiceLengthJ;
 }
 
 int muMenu::getNumCharColor(int charKind, int, int) {
-    const u8* c = lbl_80455458[charKind].colors;
+    const u8* c = g_muCharColors[charKind].colors;
     int n = 0;
     while (*c != 0xC) {
         c += 2;
@@ -308,20 +271,20 @@ int muMenu::getNumCharColor(int charKind, int, int) {
 }
 
 extern "C" int fn_800AF904(int idx) {
-    return lbl_804556D8[idx].unk1;
+    return g_muStockInfo[idx].unk1;
 }
 
 int muMenu::getCharColor(int charKind, int costume, int) {
-    return lbl_80455458[charKind].colors[costume * 2];
+    return g_muCharColors[charKind].colors[costume * 2];
 }
 
 int muMenu::getFighterColorFileNo(int charKind, int costume) {
-    const u8* c = lbl_80455458[charKind].colors + costume * 2;
+    const u8* c = g_muCharColors[charKind].colors + costume * 2;
     return c[1];
 }
 
 int muMenu::getCharColorNo(int charKind, int colorNo) {
-    const muCharColorInfo* info = &lbl_80455458[charKind];
+    const muCharColorInfo* info = &g_muCharColors[charKind];
     int n = getNumCharColor(charKind, 0, 0);
     for (int i = 0; i < n; i++) {
         if (colorNo == info->colors[i * 2]) {
@@ -332,7 +295,7 @@ int muMenu::getCharColorNo(int charKind, int colorNo) {
 }
 
 bool muMenu::isCharLargeSize(int charKind, int, int) {
-    return lbl_80455458[charKind].isLarge;
+    return g_muCharColors[charKind].isLarge;
 }
 
 int muMenu::getCpLevelMessageId(int cpLevel, int, int) {
@@ -340,11 +303,11 @@ int muMenu::getCpLevelMessageId(int cpLevel, int, int) {
 }
 
 extern "C" u32 fn_800AFA04(int idx) {
-    return lbl_80455AA8[idx].unk4;
+    return g_muEntryPairs[idx].unk4;
 }
 
 extern "C" u32 fn_800AFA1C(int idx) {
-    return lbl_80455AA8[idx].unk0;
+    return g_muEntryPairs[idx].unk0;
 }
 
 const char* muMenu::exchangeMuStockchkind2MuCharName(int stockchkind) {

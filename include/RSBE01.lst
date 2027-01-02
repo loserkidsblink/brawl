@@ -12761,6 +12761,9 @@ CC008000:WGPIPE
 80454FD0:__vt__16cmTechController
 80455000:__vt__22cmMeleeFixedController
 80455048:__vt__16cmDemoController
+80455458:g_muCharColors
+804556D8:g_muStockInfo
+80455AA8:g_muEntryPairs
 80455C68:__vt__6muMenu
 80455C9C:__vt__8MenuRoot
 80455D70:__vt__8MuObject
@@ -13460,6 +13463,7 @@ CC008000:WGPIPE
 8059DEE8:__RTTI__22cmMeleeFixedController
 8059DEF0:__RTTI__16cmDemoController
 8059DF00:__RTTI__6muMenu
+8059DF10:__RTTI__7gfScene
 8059DF18:__RTTI__8MenuRoot
 8059DF30:__RTTI__8MuObject
 8059DF38:__RTTI__16muObjProcessTask
