@@ -41,9 +41,10 @@
 static s8 s_readyState = -1;
 
 // HYPOTHESIS: debug timings of aiMgr::processBegin (weapon pass, floor blocks, weapon/enemy update, fighter stats).
-extern s64 g_aiMgrProcTime[4];
+s64 g_aiMgrProcTime[4];
+aiMgr* g_aiMgr;
 // HYPOTHESIS: the ladder that aiMgr::search_ladder picked last.
-extern gfArea* g_aiLadderArea;
+gfArea* g_aiLadderArea;
 
 // The ladders (Stage Builder parts) that a CPU can climb from one floor block to another (see aiMgr::search_ladder).
 // HYPOTHESIS: the member names; the layout follows the original's stack object.

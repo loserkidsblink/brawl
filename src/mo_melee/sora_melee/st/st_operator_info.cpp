@@ -7,7 +7,6 @@
 
 extern "C" {
 int fn_80110310(int* trigger, int* padNo);
-extern u8 lbl_27_bss_59D8;
 }
 
 // HYPOTHESIS: IfMngr maps a player index to its IfPlayer slot through the bytes at 0x68 (unk68 in the local IfMngr
@@ -22,6 +21,7 @@ struct stOperatorInfoPair {
 
 static stOperatorInfoPair g_stOperatorInfoPairA(0xff, 0);
 static stOperatorInfoPair g_stOperatorInfoPairB(0xff, 1);
+u8 lbl_27_bss_59D8;
 
 #include <cm/cm_camera_controller.h>
 #include <gf/gf_camera.h>

@@ -3,6 +3,8 @@
 #include <cl/cl_collision.h>
 #include <sr/sr_common.h>
 
+clManager* g_clManager;
+
 clManager::clManager() {
     m_pools[0] = NULL;
     m_poolSizes[0] = 0;

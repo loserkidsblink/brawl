@@ -26,13 +26,7 @@ public:
     wnPikminPikminOwnerSlot m_slot; // 0xD
 
 #ifdef WN_PIKMIN_OWNER_INFO_CTOR
-    wnPikminPikminOwnerInfo() {
-        m_pos.m_x = 1.0f;
-        m_pos.m_y = 1.0f;
-        m_lr = 0.0f;
-        m_condition = -1;
-        m_slot.m_index = 0;
-    }
+    wnPikminPikminOwnerInfo();
 #endif
     // The article reads the facing and the slot through these (the values are loaded before the call's `this`).
     float getLr() const { return m_lr; }

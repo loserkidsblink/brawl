@@ -4,6 +4,8 @@
 #include <st/st_trigger.h>
 #include <types.h>
 
+stAreaManager* lbl_27_bss_5780;
+
 template <class T> bool stAreaManager::search(T* areas, u32 areaId, u32* index) {
     u32 i;
     for (i = 0; i < m_size; i++) {

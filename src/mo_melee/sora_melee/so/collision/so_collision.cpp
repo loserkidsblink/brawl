@@ -4,14 +4,13 @@
 #include <so/team/so_team.h>
 #include <types.h>
 
-// TODO: clean up: the clManager instance still has its placeholder name (st_loader_manager.cpp refers to it by it).
-extern clManager* lbl_27_bss_8;
+extern clManager* g_clManager;
 
 static inline clManager* getClManager() {
-    if (lbl_27_bss_8 == NULL) {
-        lbl_27_bss_8 = new (Heaps::System) clManager;
+    if (g_clManager == NULL) {
+        g_clManager = new (Heaps::System) clManager;
     }
-    return lbl_27_bss_8;
+    return g_clManager;
 }
 
 // The log entry as this group sees it: an entry of a referenced log group lives in the manager.

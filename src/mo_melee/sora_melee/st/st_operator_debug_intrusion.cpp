@@ -19,7 +19,7 @@ namespace jj_2544DC {
 typedef unsigned char u8;
 
 extern "C" float randf__Fv();
-extern "C" const float lbl_27_rodata_4108[4];
+static const float s_intrusionTiming[4] = {0.0f, 1200.0f, 20.0f, 60.0f};
 
 struct SoWork {
     char pad[0x40];
@@ -30,7 +30,7 @@ struct SoWork {
 };
 
 extern "C" void fn_27_2544DC(SoWork* self) {
-    float* c = (float*)lbl_27_rodata_4108;
+    float* c = (float*)s_intrusionTiming;
     self->unk40 = 1;
     self->unk4C = c[1] + c[2] * (c[3] * randf__Fv());
     self->unk50 = c[1] + c[2] * (c[3] * randf__Fv());

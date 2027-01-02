@@ -9,7 +9,7 @@ Sections:
 global_destructor_chain.c:
 	.text       start:0x00000000 end:0x00000070
 	.dtors      start:0x00000000 end:0x00000008
-	.bss        start:0x00000000 end:0x00000004
+	.bss        start:0x00000000 end:0x00000008
 
 mo_melee/sora_melee/cl/cl_collision.cpp:
 	.text       start:0x00000070 end:0x00000314
@@ -33,6 +33,7 @@ mo_melee/sora_melee/cl/cl_sphere.cpp:
 mo_melee/sora_melee/cl/cl_manager.cpp:
 	.text       start:0x0000362C end:0x00003860
 	.rodata     start:0x00000070 end:0x00000078
+	.bss        start:0x00000008 end:0x00000010
 
 mo_melee/sora_melee/so/so_stage_object.cpp:
 	.text       start:0x00003860 end:0x000077DC
@@ -168,6 +169,7 @@ mo_melee/sora_melee/so/collision/so_collision.cpp:
 mo_melee/sora_melee/so/collision/so_collision_group.cpp:
 	.text       start:0x00037C80 end:0x00038550
 	.rodata     start:0x00000488 end:0x00000490
+	.bss        start:0x000000B0 end:0x000000B8
 
 mo_melee/sora_melee/so/collision/so_collision_attack_part.cpp:
 	.text       start:0x00038550 end:0x00039590
@@ -239,6 +241,7 @@ mo_melee/sora_melee/so/collision/so_collision_manager.cpp:
 	.text       start:0x0004FAB4 end:0x00055874
 	.rodata     start:0x00000548 end:0x00000550
 	.data       start:0x00004B00 end:0x000057E8
+	.bss        start:0x000000B8 end:0x000000C0
 
 mo_melee/sora_melee/so/collision/so_collision_util.cpp:
 	.text       start:0x00055874 end:0x00055F2C
@@ -296,11 +299,13 @@ mo_melee/sora_melee/so/visibility/so_visibility_module_impl.cpp:
 mo_melee/sora_melee/so/so_world.cpp:
 	.text       start:0x0005BC74 end:0x0005BCD0
 	.rodata     start:0x000007C0 end:0x000007C8
+	.bss        start:0x000000E8 end:0x000000F0
 
 mo_melee/sora_melee/so/so_slow.cpp:
 	.text       start:0x0005BCD0 end:0x0005BED0
 	.rodata     start:0x000007C8 end:0x000007D8
 	.data       start:0x00006300 end:0x00006388
+	.bss        start:0x000000F0 end:0x000000F8
 
 mo_melee/sora_melee/so/slow/so_slow_module_impl.cpp:
 	.text       start:0x0005BED0 end:0x0005C600
@@ -649,6 +654,7 @@ mo_melee/sora_melee/so/so_slope_module_impl.cpp:
 mo_melee/sora_melee/so/so_dispose_instance_manager.cpp:
 	.text       start:0x000AECE8 end:0x000B1454
 	.data       start:0x00016318 end:0x00016D08
+	.bss        start:0x00002B80 end:0x00002B88
 
 mo_melee/sora_melee/so/damage/so_damage_no_reaction_module.cpp:
 	.text       start:0x000B1454 end:0x000B15E8
@@ -5484,6 +5490,7 @@ mo_melee/sora_melee/so/so_array_base_soArrayFixed_P14wnPikminPikmin_197B68.cpp:
 
 mo_melee/sora_melee/so/so_array_null_unresolve_197B9C.cpp:
 	.text       start:0x00197B9C end:0x00197DDC
+	.bss        start:0x00005050 end:0x00005080
 
 mo_melee/sora_melee/so/so_vtable_ct_ArrayNull_P19soStatusUniqProcess.cpp:
 	.text       start:0x00197DDC end:0x00197DEC
@@ -6145,6 +6152,7 @@ mo_melee/sora_melee/so/so_array_vector_interpolation_2.cpp:
 
 mo_melee/sora_melee/so/so_array_weak_1A028C.cpp:
 	.text       start:0x001A028C end:0x001A03D4
+	.rodata     start:0x00002708 end:0x00002710
 
 mo_melee/sora_melee/so/so_array_vector_accessors_wnPikminPikminOwnerInfo_36_part1.cpp:
 	.text       start:0x001A03D4 end:0x001A0474
@@ -10577,11 +10585,13 @@ mo_melee/sora_melee/ai/ai_mgr.cpp:
 	.text       start:0x001E8590 end:0x001F329C
 	.rodata     start:0x00002B80 end:0x00002CF0
 	.data       start:0x00047BF8 end:0x00047FE8
+	.bss        start:0x000054F8 end:0x00005520
 
 mo_melee/sora_melee/ai/ai_input.cpp:
 	.text       start:0x001F329C end:0x00206D94
 	.rodata     start:0x00002CF0 end:0x00002F68
 	.data       start:0x00047FE8 end:0x000485F8
+	.bss        start:0x00005520 end:0x00005528
 
 mo_melee/sora_melee/ai/ai_stat.cpp:
 	.text       start:0x00206D94 end:0x0020C59C
@@ -10660,6 +10670,7 @@ mo_melee/sora_melee/st/st_shadow.cpp:
 mo_melee/sora_melee/st/st_area_manager.cpp:
 	.text       start:0x0022A914 end:0x0022B544
 	.data       start:0x0004A818 end:0x0004A8B0
+	.bss        start:0x00005780 end:0x00005788
 
 mo_melee/sora_melee/st/st_result.cpp:
 	.text       start:0x0022B544 end:0x0022C37C
@@ -10711,6 +10722,7 @@ mo_melee/sora_melee/st/st_melee.cpp:
 mo_melee/sora_melee/st/st_loader_manager.cpp:
 	.text       start:0x0023A164 end:0x0023AAC4
 	.ctors      start:0x000002B4 end:0x000002B8
+	.rodata     start:0x00003970 end:0x00003978
 	.data       start:0x0004CCC0 end:0x0004CFD0
 	.bss        start:0x00005900 end:0x00005918
 
@@ -10947,6 +10959,7 @@ mo_melee/sora_melee/st/st_operator_nocontest.cpp:
 mo_melee/sora_melee/st/st_operator_debug_intrusion.cpp:
 	.text       start:0x002544DC end:0x0025458C
 	.ctors      start:0x000002E0 end:0x000002E4
+	.rodata     start:0x00004108 end:0x00004118
 	.bss        start:0x000059B0 end:0x000059C0
 
 mo_melee/sora_melee/st/st_operator_debug_reset_fighter.cpp:
@@ -10974,7 +10987,7 @@ mo_melee/sora_melee/st/st_operator_info.cpp:
 	.ctors      start:0x000002E4 end:0x000002E8
 	.rodata     start:0x00004140 end:0x00004160
 	.data       start:0x00052F90 end:0x00053050
-	.bss        start:0x000059C8 end:0x000059D8
+	.bss        start:0x000059C8 end:0x000059E0
 
 mo_melee/sora_melee/st/st_operator_info_melee.cpp:
 	.text       start:0x00256A08 end:0x002575E4
@@ -11021,6 +11034,7 @@ mo_melee/sora_melee/st/st_event_rule.cpp:
 	.text       start:0x0025CEA4 end:0x0025CF48
 	.rodata     start:0x00004280 end:0x00004288
 	.data       start:0x000540B0 end:0x000540F0
+	.bss        start:0x00005B58 end:0x00005B70
 
 mo_melee/sora_melee/st/st_event_rule_stage_end.cpp:
 	.text       start:0x0025CF48 end:0x0025D018

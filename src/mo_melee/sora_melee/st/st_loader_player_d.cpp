@@ -3,6 +3,7 @@
 // The calls below pass arguments that the map names of these methods do not show.
 #define FT_MANAGER_LOADER_ARGS
 #define ST_STAGE_FIGHTER_ENTRY_ARGS
+#include <st/st_global_event_rule.h>
 #include <st/loader/st_loader_player.h>
 #include <ad/ad_keep_manager.h>
 #include <ai/ai_mgr.h>
@@ -92,20 +93,6 @@ struct fn_27_109760_Arg {
     }
 };
 extern "C" int fn_27_109760(ftManager* manager, fn_27_109760_Arg* arg);
-
-// HYPOTHESIS: the event-wide tuning block (see st_event_rule.cpp), here with its flag bits split up.
-struct GlobalEventRule {
-    bool unk0_80 : 1;
-    bool unk0_40 : 1;
-    bool unk0_20 : 1;
-    bool unk0_10 : 1;
-    bool unk0_08 : 1;
-    bool unk0_04 : 1;
-    bool unk0_02 : 1;
-    bool : 1;
-    float m_rates[5];
-};
-extern GlobalEventRule lbl_27_bss_5B58;
 
 // HYPOTHESIS: the sixteen-byte record adKeepManager::getFighterSealInfo hands out (see adSealInfoResult::unk4).
 struct getFighterSealInfo_Record {
@@ -471,21 +458,21 @@ void stLoaderPlayer::fn_27_23BC0C() {
             }
             break;
         case 7:
-            if (lbl_27_bss_5B58.unk0_80 && initData->m_state == 0) {
+            if (g_globalEventRule.unk0_80 && initData->m_state == 0) {
                 owner->setPokemonChange(false);
             }
-            owner->setDeadPokemonLost(lbl_27_bss_5B58.unk0_40);
-            if (lbl_27_bss_5B58.unk0_20 && initData->m_state == 1) {
+            owner->setDeadPokemonLost(g_globalEventRule.unk0_40);
+            if (g_globalEventRule.unk0_20 && initData->m_state == 1) {
                 owner->setRebirthXlu(false);
             }
-            if (lbl_27_bss_5B58.unk0_10 && initData->m_state == 1) {
+            if (g_globalEventRule.unk0_10 && initData->m_state == 1) {
                 owner->setDropOnlyBill(true);
                 owner->setLostCoinDead(true);
             }
             if (m_playerId < 4) {
-                owner->setCoinDropRate(lbl_27_bss_5B58.m_rates[m_playerId]);
+                owner->setCoinDropRate(g_globalEventRule.m_rates[m_playerId]);
             }
-            if (lbl_27_bss_5B58.unk0_08) {
+            if (g_globalEventRule.unk0_08) {
                 switch (m_playerId) {
                     case 0:
                     case 1:
@@ -497,10 +484,10 @@ void stLoaderPlayer::fn_27_23BC0C() {
                         break;
                 }
             }
-            if (lbl_27_bss_5B58.unk0_04) {
-                owner->setYoshiEggTimeMul(lbl_27_bss_5B58.m_rates[4]);
+            if (g_globalEventRule.unk0_04) {
+                owner->setYoshiEggTimeMul(g_globalEventRule.m_rates[4]);
             }
-            if (lbl_27_bss_5B58.unk0_02 && initData->m_state == 1) {
+            if (g_globalEventRule.unk0_02 && initData->m_state == 1) {
                 owner->setDeadUpCrushForce(true);
             }
             break;

@@ -2,6 +2,8 @@
 #include <so/so_world.h>
 #include <types.h>
 
+soWorld* g_soWorld;
+
 void soWorld::initialize() {
     g_soWorld = new (Heaps::System) soWorld();
 }

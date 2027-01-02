@@ -1,3 +1,4 @@
+#include <cl/cl_collision.h>
 #include <gf/gf_task_scheduler.h>
 #include <if/if_adv_mngr.h>
 #include <if/if_mngr.h>
@@ -292,12 +293,8 @@ end:
 
 // TODO: clean up, give variables real names
 namespace jj_23A92C {
-struct Pair { int a; int b; };
-
 extern "C" {
 void* __nw__FUlQ25Heaps8HeapType(unsigned long size, int heap);
-void* __ct__9clManagerFv(void* p);
-void init__9clManagerFPi(void* a, void* b);
 void fn_27_3AD0(int a, int b, int c, int d);
 void create__13gfAreaManagerFQ25Heaps8HeapType(int a);
 void __ct__18grCollisionManagerFv(void* p);
@@ -307,21 +304,16 @@ void fn_8010F310();
 void create__9IfAdvMngrFii(int a, int b);
 void create__9itManagerFv();
 void create__9ftManagerFv();
-extern void* lbl_27_bss_8;
-extern Pair lbl_27_rodata_3970;
+extern clManager* g_clManager;
 }
 
 extern "C" void fn_27_23A92C(char* self, u32 flags, const u32* request) {
     if (flags & 0x20) {
-        Pair data = lbl_27_rodata_3970;
-        if (lbl_27_bss_8 == 0) {
-            void* p = __nw__FUlQ25Heaps8HeapType(0x28, 2);
-            if (p != 0) {
-                p = __ct__9clManagerFv(p);
-            }
-            lbl_27_bss_8 = p;
+        int sizes[2] = {500, 800};
+        if (g_clManager == NULL) {
+            g_clManager = new (Heaps::System) clManager;
         }
-        init__9clManagerFPi(lbl_27_bss_8, &data);
+        g_clManager->init(sizes);
         fn_27_3AD0(200, 10, 1, 0);
         create__13gfAreaManagerFQ25Heaps8HeapType(1);
         void* q = __nw__FUlQ25Heaps8HeapType(0x4F8, 2);

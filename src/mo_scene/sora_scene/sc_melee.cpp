@@ -1,6 +1,7 @@
 #define SC_MELEE_FULL
 // Declare the task and scene before the operators, as in sc_edit.cpp, for RTTI order.
 #define SC_MELEE_FORWARD_OPERATORS
+#include <st/st_global_event_rule.h>
 #include <gf/gf_task.h>
 #include <sc/sc_melee.h>
 #include <ef/ef_screen.h>
@@ -166,21 +167,6 @@ static inline scMeleeBootParam* getBootParam(int index) {
     return NULL;
 }
 
-// HYPOTHESIS: the event-wide tuning block of sora_melee (see st_event_rule.cpp); the scene resets the one instance.
-struct GlobalEventRule {
-    bool unk0_80 : 1;
-    bool unk0_40 : 1;
-    bool unk0_20 : 1;
-    bool unk0_10 : 1;
-    bool unk0_08 : 1;
-    bool unk0_04 : 1;
-    bool unk0_02 : 1;
-    bool : 1;
-    float m_rates[5];
-    void init();
-};
-extern GlobalEventRule lbl_27_bss_5B58;
-
 // What the scene touches of the file io manager.
 struct scMeleeFileIOFlags {
     u8 m_unk0[0x98];
@@ -276,7 +262,7 @@ void scMelee::clearInstance() {
     unkD8_b3 = 0;
     unkD8_b2 = 0;
     unkD8_b1 = 1;
-    lbl_27_bss_5B58.init();
+    g_globalEventRule.init();
     gfSlowManager::reset();
     m_slowId.m_id = 0xFF;
     m_speedSlowId.m_id = 0xFF;
@@ -2861,7 +2847,7 @@ void scMelee::startEvent() {
     int level = lbl_1_bss_90.m_meleeInitData.m_level;
     level = level < 0 ? 0 : level;
     level = level > 2 ? 2 : level;
-    lbl_27_bss_5B58.unk0_02 = (u8)lbl_1_bss_90.m_meleeInitData.m_0x7_1;
+    g_globalEventRule.unk0_02 = (u8)lbl_1_bss_90.m_meleeInitData.m_0x7_1;
     rule->unk22C = 1;
     switch (lbl_1_bss_90.m_meleeInitData.m_event) {
     case 0:
@@ -2877,7 +2863,7 @@ void scMelee::startEvent() {
         rule->unk228 = 6;
         break;
     case 0x04:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x06:
@@ -2890,7 +2876,7 @@ void scMelee::startEvent() {
         rule->unk22C = 2;
         break;
     case 0x09:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x0B:
@@ -2917,12 +2903,12 @@ void scMelee::startEvent() {
         break;
     case 0x12:
         m_eventRule = new (Heaps::StageInstance) stEventRuleYoshiEgg();
-        lbl_27_bss_5B58.unk0_04 = true;
-        lbl_27_bss_5B58.m_rates[4] = s_eventRates[level];
+        g_globalEventRule.unk0_04 = true;
+        g_globalEventRule.m_rates[4] = s_eventRates[level];
         rule->unk228 = 7;
         break;
     case 0x13:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x14:
@@ -2980,7 +2966,7 @@ void scMelee::startEvent() {
         rule->unk228 = 6;
         break;
     case 0x25:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x26:
@@ -2993,7 +2979,7 @@ void scMelee::startEvent() {
         rule->unk228 = 5;
         break;
     case 0x29:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x2A:
@@ -3021,7 +3007,7 @@ void scMelee::startEvent() {
         rule->unk228 = 5;
         break;
     case 0x30:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x31:
@@ -3034,11 +3020,11 @@ void scMelee::startEvent() {
         rule->unk228 = 5;
         break;
     case 0x84:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     case 0x87:
-        lbl_27_bss_5B58.unk0_20 = true;
+        g_globalEventRule.unk0_20 = true;
         rule->unk228 = 1;
         rule->unk22C = 2;
         break;
@@ -3065,9 +3051,9 @@ void scMelee::startEvent() {
         coin->m_teamMode = 1;
         coin->m_goal = 2000;
         m_eventRule = coin;
-        lbl_27_bss_5B58.unk0_10 = true;
+        g_globalEventRule.unk0_10 = true;
         for (int i = 0; i < 4; i++) {
-            lbl_27_bss_5B58.m_rates[i] = 10.0f;
+            g_globalEventRule.m_rates[i] = 10.0f;
         }
         rule->unkD8 = 1;
         rule->unkDA = 1;
@@ -3087,8 +3073,8 @@ void scMelee::startEvent() {
         coin->m_teamMode = 0;
         coin->m_goal = 300;
         m_eventRule = coin;
-        lbl_27_bss_5B58.m_rates[2] = 2.5f;
-        lbl_27_bss_5B58.m_rates[3] = 0.25f;
+        g_globalEventRule.m_rates[2] = 2.5f;
+        g_globalEventRule.m_rates[3] = 0.25f;
         rule->unkD8 = 1;
         rule->unkDA = 1;
         rule->unk228 = 7;
@@ -3110,7 +3096,7 @@ void scMelee::startEvent() {
         coin->m_goal = 500;
         m_eventRule = coin;
         for (int i = 0; i < 4; i++) {
-            lbl_27_bss_5B58.m_rates[i] = 2.0f;
+            g_globalEventRule.m_rates[i] = 2.0f;
         }
         rule->unkD8 = 1;
         rule->unkDA = 1;
@@ -3118,7 +3104,7 @@ void scMelee::startEvent() {
         break;
     }
     case 0xA8:
-        lbl_27_bss_5B58.unk0_08 = true;
+        g_globalEventRule.unk0_08 = true;
         m_eventRule = new (Heaps::StageInstance) stEventRuleGrowUp(0x28);
         rule->unk228 = 5;
         break;
@@ -3135,7 +3121,7 @@ void scMelee::startEvent() {
         rule->unk228 = 5;
         break;
     case 0xB2:
-        lbl_27_bss_5B58.unk0_40 = true;
+        g_globalEventRule.unk0_40 = true;
         rule->unk228 = 5;
         break;
     }

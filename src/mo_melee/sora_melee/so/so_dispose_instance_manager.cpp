@@ -33,6 +33,8 @@ template <typename T, s32 C> class soEventUnitWithWorkArea;
 #include <nw4r/g3d/g3d_obj.h>
 #include <new>
 
+soDisposeInstanceManager* g_soDisposeInstanceManager;
+
 void soDisposeInstanceManager::create() {
     g_soDisposeInstanceManager = new (Heaps::System) soDisposeInstanceManager;
 }

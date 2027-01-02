@@ -52,6 +52,7 @@ static struct {
     { 5, 0, true, false },
 };
 
+soCollisionManager* g_soCollisionManager;
 float g_soCollisionPowerMax = 3.402823466e+38f;
 
 soCollisionManager::soCollisionManager()

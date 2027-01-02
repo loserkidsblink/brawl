@@ -127,21 +127,7 @@ public:
     float unk10;
 
     acCmdInterpreterStackData() : unk0(-1), unk4(0), unk8(0), unkc(0), unk10(lbl_27_rodata_2708) { }
-    void construct() {
-        unk0 = -1;
-        unk4 = 0;
-        unk8 = 0;
-        unkc = 0;
-        unk10 = lbl_27_rodata_2708;
-    }
 };
-
-// MATCH-ONLY: the null element and its guard are the weak statics of the template member. A specialization cannot
-// name them that way, so symbols.txt gives them plain names and the bodies below spell out the static initialization.
-extern "C" signed char velaStackDataAtGuard;
-extern "C" u32 velaStackDataAtElement[];
-extern "C" signed char velaStackDataAtConstGuard;
-extern "C" u32 velaStackDataAtConstElement[];
 
 template <>
 class soArrayNull<acCmdInterpreterStackData > {
@@ -180,18 +166,12 @@ soControllerClatter::soControllerClatter() { }
 soArrayNull<soControllerClatter >::soArrayNull() { }
 __declspec(weak) soArrayNull<VelaInterpolation >::soArrayNull() { }
 acCmdInterpreterStackData& soArrayNull<acCmdInterpreterStackData >::at(s32 index) {
-    if (!velaStackDataAtGuard) {
-        reinterpret_cast<acCmdInterpreterStackData*>(velaStackDataAtElement)->construct();
-        velaStackDataAtGuard = 1;
-    }
-    return *reinterpret_cast<acCmdInterpreterStackData*>(velaStackDataAtElement);
+    static acCmdInterpreterStackData m_nullElement;
+    return m_nullElement;
 }
 const acCmdInterpreterStackData& soArrayNull<acCmdInterpreterStackData >::at(s32 index) const {
-    if (!velaStackDataAtConstGuard) {
-        reinterpret_cast<acCmdInterpreterStackData*>(velaStackDataAtConstElement)->construct();
-        velaStackDataAtConstGuard = 1;
-    }
-    return *reinterpret_cast<acCmdInterpreterStackData*>(velaStackDataAtConstElement);
+    static acCmdInterpreterStackData m_nullElement;
+    return m_nullElement;
 }
 s32 soArrayNull<acCmdInterpreterStackData >::size() const {
     return 0;

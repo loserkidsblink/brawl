@@ -1,8 +1,7 @@
 #include <so/collision/so_collision_group_impl.h>
 #include <types.h>
 
-// TODO: clean up: the group id counter still has its placeholder name.
-extern int lbl_27_bss_B0;
+static int s_nextGroupId;
 
 soCollisionGroup::soCollisionGroup() {
     soCollisionGroupImpl* group = (soCollisionGroupImpl*)this;
@@ -21,7 +20,7 @@ soCollisionGroup::soCollisionGroup() {
     nw4r::ut::List_Init(group->m_refPastLogList, 0);
     nw4r::ut::List_Init(group->m_refCheckList, 0);
     nw4r::ut::List_Init(&group->m_absoluteList, 0x10);
-    group->m_id = lbl_27_bss_B0++;
+    group->m_id = s_nextGroupId++;
 }
 
 soCollisionGroup::~soCollisionGroup() { }
@@ -69,7 +68,7 @@ void soCollisionGroupImpl::unRefLogGroup() {
     m_refLogList = &m_logList;
     m_refPastLogList = &m_pastLogList;
     m_refCheckList = &m_checkList;
-    m_id = lbl_27_bss_B0++;
+    m_id = s_nextGroupId++;
     m_logGroup = -1;
     m_logGroupKey = 0;
 }

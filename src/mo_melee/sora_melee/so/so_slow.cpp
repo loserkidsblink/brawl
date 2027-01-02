@@ -2,6 +2,8 @@
 #include <so/so_slow.h>
 #include <types.h>
 
+soSlow* soSlow::ms_instance;
+
 soSlow::soSlow() : gfTask("Slow", Category_None, 0, 13, true) {
     m_kind = 0;
     m_rate = 1.0f;

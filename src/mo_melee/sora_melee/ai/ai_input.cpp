@@ -173,7 +173,7 @@ void aiInput::setCpuType(int cpuType) {
 }
 
 // Set by every change_md call and cleared by update. HYPOTHESIS: "a mode was chosen this frame".
-extern u8 lbl_27_bss_5520;
+static u8 s_modeChosen;
 
 inline float clampValue(float value, float lo, float hi) {
     float t = nw4r::math::FSelect(value - lo, value, lo);
@@ -250,7 +250,7 @@ void aiInput::update() {
         ipPadButton button(0);
         Vec2f stick(0.0f, 0.0f);
         stMadeinAiData* game = aiMgr::getMadeinAiData(false);
-        lbl_27_bss_5520 = 0;
+        s_modeChosen = 0;
         if (m_md != 4 && (stat->m_situation == 4 || stat->m_situation == 6 || stat->m_status == 0xBE)) {
             m_unk62 = 0;
             m_flags |= 1;
@@ -1459,7 +1459,7 @@ void aiInput::update() {
             }
         } while (false);
         m_act->update(&stick, &button);
-        if (lbl_27_bss_5520 && (stat->m_flags & 8)) {
+        if (s_modeChosen && (stat->m_flags & 8)) {
             button.m_mask |= soController::getButtonMask(soController::Pad_Button_Guard);
         }
         if (!(m_unk116 & 1) || m_par.m_rank < 25 ||
@@ -2659,7 +2659,7 @@ void aiInput::change_md(int mode, void* target, u16 act, int force) {
     } else {
         m_unk111 = 0;
     }
-    lbl_27_bss_5520 = 1;
+    s_modeChosen = 1;
     if (act != 0) {
         switch (mode) {
         case 0x65:
