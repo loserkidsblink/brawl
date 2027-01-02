@@ -25,7 +25,6 @@ public:
 #include <string.h>
 #include <types.h>
 
-extern const char lbl_8045F490[];
 extern u8 lbl_805A0414;
 extern NtMatching* lbl_805A0434;
 extern u8 lbl_805A03E4;
@@ -77,7 +76,7 @@ public:
                     return false;
                 }
             }
-            netReport(lbl_8045F490);
+            netReport("Reset bottun shutdown\n");
             network->disconnectAll(false);
             network->unk14 = 1;
             network->unk18 = 3;
