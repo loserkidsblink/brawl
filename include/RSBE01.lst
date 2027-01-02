@@ -45302,7 +45302,7 @@ CC008000:WGPIPE
 27,6,71DC:g_itExtendParamAccesser
 27,6,71F8:g_itFigurePath
 27,6,72F8:g_itFigureTexName
-27,6,7328:s_sealTask__25@unnamed@mu_adv_seal_cpp@
+27,6,7330:s_unk8
 27,6,734C:g_ftMarioStatusUniqProcessSpecialHi
 27,6,7368:g_wnMarioFireballClassInfo
 27,6,73BC:g_ftDonkeyStatusUniqProcessSpecialNAttack
