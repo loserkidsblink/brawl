@@ -68,7 +68,7 @@ extern "C" void dispFriendPanel__20muWifiFriendListTaskFiUc(muWifiFriendListTask
 extern "C" void thSaveUserDataNow__10NtMatchingFv();
 
 // A report of the Wi-Fi code that the release does not print.
-void netReport(const char* format, ...) { }
+void netReport(const char* format, ...);
 
 class muWifiFriendListTask : public gfTask {
 public:
@@ -280,6 +280,7 @@ public:
     static int mainToFriendCode(muWifiFriendListTask* task);
     static int mainFriendCodeError(muWifiFriendListTask* task);
     static int mainFriendCodeToFriendName(muWifiFriendListTask* task);
+    static void initToProfile(muWifiFriendListTask* task);
     static int mainToProfile(muWifiFriendListTask* task);
     static int mainToProfileName(muWifiFriendListTask* task);
     static int mainAppearIconWnd(muWifiFriendListTask* task);
@@ -430,7 +431,6 @@ static inline u8 getSelected(muNoticeWndTask* wnd) {
 // Steps of the menu without a name
 extern "C" void initJoinGameError__20muWifiFriendListTaskFP20muWifiFriendListTask(muWifiFriendListTask* task);
 extern "C" void initCreateGame__20muWifiFriendListTaskFP20muWifiFriendListTask(muWifiFriendListTask* task);
-extern "C" void fn_14_878C(muWifiFriendListTask* task);
 extern "C" void dispMyPanel__20muWifiFriendListTaskFv(muWifiFriendListTask* task);
 
 // HYPOTHESIS: the original gfPadStatus holds three vectors with a copy constructor, so the snapshot copies them as floats.
@@ -478,7 +478,7 @@ struct FriendListArr {
 };
 
 extern "C" {
-extern u8 lbl_14_data_4C4[];
+extern u8 __vt__20muWifiFriendListTask[];
 gfTask* __ct__6gfTaskFPCcQ26gfTask8Categoryiib(
     gfTask*, const char*, gfTask::Category, int, int, bool);
 void fn_800B96E8(void*, int);
@@ -490,7 +490,7 @@ extern "C" gfTask* __ct__20muWifiFriendListTaskFv(gfTask* obj) {
         obj, "WifiFriendList", static_cast<gfTask::Category>(8), 0xF, 8, true);
     char* self = reinterpret_cast<char*>(obj);
     *(s8*)(self + 0x40) = 0;
-    *(void**)(self + 0x3C) = lbl_14_data_4C4;
+    *(void**)(self + 0x3C) = __vt__20muWifiFriendListTask;
     *(s32*)(self + 0x44) = 0;
     *(s32*)(self + 0x204) = 0;
     fn_800B96E8(self + 0x208, 0xFF);
@@ -1522,7 +1522,7 @@ void muWifiFriendListTask::setVisibleApealPanelHelp(int visible) {
 // TODO: clean up, give variables real names
 namespace jj_24CC {
 
-extern "C" void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, char*);
+extern "C" void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, const char*);
 extern "C" void setFrameNode__8MuObjectFf(void*, float);
 extern "C" int changeAnimN__8MuObjectFiUlbb(void*, int, int, int, int);
 
@@ -1903,13 +1903,11 @@ void muWifiFriendListTask::setBaseState(int state) {
 
 // TODO: clean up, give variables real names
 namespace jj_3508 {
-struct Entry { unsigned char a, b, c, enabled; };
-extern Entry lbl_14_rodata_290[];
 extern "C" int isNodeAnimFinished__8MuObjectFv(void*);
 extern "C" int setBaseState__20muWifiFriendListTaskFi(void*, int);
 extern "C" void baseMain__20muWifiFriendListTaskFv(void* self) {
     unsigned int state = *(unsigned int*)((char*)self + 0x2b0);
-    if (lbl_14_rodata_290[state].enabled && isNodeAnimFinished__8MuObjectFv(*(void**)((char*)self + 0x4c))) {
+    if (muWifiFriendListTask::s_baseStates[state].m_isAuto && isNodeAnimFinished__8MuObjectFv(*(void**)((char*)self + 0x4c))) {
         switch (state) {
         case 1: case 4: case 7: case 10: case 13:
             setBaseState__20muWifiFriendListTaskFi(self, 0); break;
@@ -1987,7 +1985,7 @@ const muWifiFriendListTask::Step muWifiFriendListTask::s_steps[34] = {
     {initFriendCodeToFriendName, mainFriendCodeToFriendName},
     {initFriendName, mainFriendName},
     {initFriendNameToFriendCode, mainFriendNameToFriendCode},
-    {fn_14_878C, mainToProfile},
+    {initToProfile, mainToProfile},
     {initProfile, mainProfile},
     {initFromProfile, mainFromProfile},
     {initToProfileName, mainToProfileName},
@@ -2075,7 +2073,7 @@ void muWifiFriendListTask::setFriendListCursorPos(int pos) {
 namespace jj_39BC {
 extern "C" {
 
-void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, char*);
+void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, const char*);
 void setFrameVisible__8MuObjectFf(void*, float);
 }
 
@@ -2415,20 +2413,11 @@ struct Object {
     void* model;
 };
 
-struct Entry {
-    unsigned char scene;
-    char pad[3];
-    char* node;
-    unsigned char frame;
-    char tail[3];
-};
-
 extern "C" {
 extern gfPadSystem* g_gfPadSystem;
-extern const Entry lbl_14_rodata_3E8[];
 
 void getSysPadStatus__11gfPadSystemFiP11gfPadStatus(void*, int, RawPadStatus*);
-void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, char*);
+void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, const char*);
 void setFrameNode__8MuObjectFf(void*, float);
 void playSE__9sndSystemF5SndIDiiii(void*, int, int, int, int, int);
 }
@@ -2464,19 +2453,19 @@ inline void updateSelection(char* self, int choice) {
     object = *(Object**)(self + 0x94);
     for (int i = 0; i < 8; i++) {
         Scene* scene =
-            *(Scene**)(self + 0x1BC + lbl_14_rodata_3E8[i].scene * 4);
+            *(Scene**)(self + 0x1BC + muWifiFriendListTask::s_cursors[i].m_group * 4);
         scene->remove(object->model);
     }
 
     if (selected != 7) {
         PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(
             *(void**)(self + 0x1BC +
-                      lbl_14_rodata_3E8[selected].scene * 4),
+                      muWifiFriendListTask::s_cursors[selected].m_group * 4),
             object->model,
-            lbl_14_rodata_3E8[selected].node);
+            muWifiFriendListTask::s_cursors[selected].m_node);
 
         setFrameNode__8MuObjectFf(
-            object, (float)lbl_14_rodata_3E8[selected].frame);
+            object, (float)muWifiFriendListTask::s_cursors[selected].m_frame);
     }
 }
 
@@ -3065,83 +3054,19 @@ extern "C" unsigned char fn_14_6538() {
 }
 }
 
+void netReport(const char* format, ...) { }
+
 void muWifiFriendListTask::initWaitJoinGamePermitted(muWifiFriendListTask* task) {
     task->m_unk24F4 = 0;
 }
 
-// TODO: clean up, give variables real names
-namespace jj_65A0 {
+static const u8 s_gameModes[7] = {1, 2, 3, 4, 5, 6, 0};
 
-extern "C" {
-int isPermittedEntry__19muWifiInterfaceTaskFi(void*, int);
-void fn_800CCEC4(void*, int);
-void deleteWnd__15muNoticeWndTaskFv(void*);
-extern void* g_muWifiInterfaceTask;
-extern unsigned char lbl_14_rodata_21C[0x70];
-extern unsigned char lbl_14_rodata_480[0x38];
-}
-
-struct MenuObject {
-    virtual void v0() = 0;
-    virtual void v1() = 0;
-    virtual void v2() = 0;
-    virtual void v3() = 0;
-    virtual void v4() = 0;
-    virtual void v5() = 0;
-    virtual void v6() = 0;
-    virtual void v7() = 0;
-    virtual void v8() = 0;
-    virtual void v9() = 0;
-    virtual void v10() = 0;
-    virtual void v11() = 0;
-    virtual void v12() = 0;
-    virtual void v13(void*) = 0;
-};
-
-struct Entry {
-    unsigned char a;
-    unsigned char b;
-    unsigned char c;
-    unsigned char pad;
-    unsigned short d;
-    unsigned char e;
-    unsigned char pad2;
-};
-
-struct Self {
-    char pad0[0x40];
-    unsigned char f40;
-    char pad41[3];
-    int f44;
-    char pad48[0x190 - 0x48];
-    struct F190 {
-        char pad[0x10];
-        void* f10;
-    } *f190;
-    char pad194[0x1e0 - 0x194];
-    MenuObject* f1e0;
-    char pad1e4[0x24c4 - 0x1e4];
-    int f24c4;
-    char pad24c8[0x24ec - 0x24c8];
-    struct F24EC {
-        char pad[0x104];
-        int status;
-    } *f24ec;
-    char pad24f0[0x2a1c - 0x24f0];
-    MenuObject* f2a1c;
-    int f2a20;
-    char pad2a24[0x2a30 - 0x2a24];
-    unsigned char f2a30;
-    char pad2a31[3];
-    int f2a34;
-    unsigned char f2a38;
-};
-
-extern "C" int mainWaitJoinGamePermitted__20muWifiFriendListTaskFP20muWifiFriendListTask(Self* self) {
+int muWifiFriendListTask::mainWaitJoinGamePermitted(muWifiFriendListTask* task) {
+    // The constructor and init both clear m_flag40. The original leaves status unset if the Wi-Fi check is bypassed.
     int status;
-
-    if (self->f40 == 0) {
-        int result = isPermittedEntry__19muWifiInterfaceTaskFi(g_muWifiInterfaceTask, 0);
+    if (!task->m_flag40) {
+        int result = g_muWifiInterfaceTask->isPermittedEntry(0);
         switch (result) {
         case 0:
             status = 0;
@@ -3155,52 +3080,37 @@ extern "C" int mainWaitJoinGamePermitted__20muWifiFriendListTaskFP20muWifiFriend
         }
     }
 
-    if (self->f24ec->status == 3) {
-        if (self->f40 == 0) {
+    if (task->m_wnd->m_step == 3) {
+        if (!task->m_flag40) {
             fn_800CCEC4(g_muWifiInterfaceTask, 0);
         }
         status = 4;
     }
 
     if (status == 1) {
-        int index = self->f2a20;
-        Entry entry;
-
-        entry.a = lbl_14_rodata_21C[index * 3];
-        entry.b = *(&lbl_14_rodata_21C[index * 3] + 1);
-        entry.c = *(&lbl_14_rodata_21C[index * 3] + 2);
-
-        if (self->f2a30 == 0 &&
-            (index == 6 || index == 0x12 || index == 0x16 || index == 0x1c)) {
-            entry.a = 0x11;
-            entry.c = 6;
-        }
-
-        entry.d = *(unsigned short*)&entry;
-        entry.e = entry.c;
-        self->f44 = lbl_14_rodata_480[entry.c];
+        u8 game = getGameInfo(task, task->m_joinStatus).m_game;
+        task->m_result = s_gameModes[game];
         return 0x21;
     }
 
     if (status == 2 || status == 4) {
-        deleteWnd__15muNoticeWndTaskFv(self->f24ec);
-        ((gfTask*)self->f24ec)->exit();
-        self->f24ec = 0;
-        self->f1e0->v13(self->f190->f10);
-        self->f2a1c->v13(self->f1e0);
+        task->m_wnd->deleteWnd();
+        task->m_wnd->exit();
+        task->m_wnd = NULL;
+        task->m_groups[9]->Remove(task->m_obj190->m_sceneModel);
+        task->m_scnRoot->Remove(task->m_groups[9]);
 
         if (status == 2) {
-            self->f2a34 = 0x1b;
-            self->f2a38 = 1;
+            task->m_msgId = 0x1B;
+            task->m_isMsgCommon = true;
         } else {
-            self->f2a38 = 0;
-            self->f2a34 = 0x19;
+            task->m_isMsgCommon = false;
+            task->m_msgId = 0x19;
         }
-        return 0xd;
+        return 0xD;
     }
 
-    return self->f24c4;
-}
+    return task->m_stepResult;
 }
 
 // TODO: clean up, give variables real names
@@ -3377,1254 +3287,8 @@ int mainCreateGame__20muWifiFriendListTaskFP20muWifiFriendListTask(unsigned char
 }
 }
 
-// TODO: clean up, give variables real names
-namespace jj_74F4 {
-extern "C" {
-int setBaseState__20muWifiFriendListTaskFi(void* self, int v);
-void prepareFriendCodeTextBox__20muWifiFriendListTaskFi(void* self, int mode);
-int changeAnimN__8MuObjectFiUlbb(void* p, int a, int b, int c, int d);
-void dispCode__20muWifiFriendListTaskFv(void* self);
-void setFriendCodeTextColor__20muWifiFriendListTaskFi(void* self, int v);
-void setFriendCodeNumCursorPos__20muWifiFriendListTaskFi(void* self, int v);
-void printIndex__5MuMsgFUlUlPv(void* msg, unsigned long a, unsigned long b, void* c);
-void printf__5MuMsgFUlPCce(void* msg, unsigned long idx, const char* fmt, ...);
-}
-
-extern char lbl_14_data_568[];
-
-class VObj {
-public:
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void v8();
-    virtual void v9();
-    virtual void v10();
-    virtual void target(void* a, void* b);
-};
-
-extern "C" void initToFriendCode__20muWifiFriendListTaskFP20muWifiFriendListTask(void* self) {
-    char* s = (char*)self;
-    setBaseState__20muWifiFriendListTaskFi(self, 5);
-    prepareFriendCodeTextBox__20muWifiFriendListTaskFi(self, 0);
-    changeAnimN__8MuObjectFiUlbb(*(void**)(s + 0xb0), 0, 1, 1, 0);
-    {
-        VObj* o = *(VObj**)(s + 0x204);
-        o->target(*(void**)((char*)o + 0xe4), *(void**)(s + 0x1e4));
-    }
-    printIndex__5MuMsgFUlUlPv(*(void**)(s + 0x24cc), 0x17, 0x13, 0);
-    *(unsigned char*)(s + 0x2500) = 0;
-    dispCode__20muWifiFriendListTaskFv(self);
-    setFriendCodeTextColor__20muWifiFriendListTaskFi(self, 1);
-    printf__5MuMsgFUlPCce(*(void**)(s + 0x24cc), 0x1b, lbl_14_data_568);
-    setFriendCodeNumCursorPos__20muWifiFriendListTaskFi(self, 0);
-}
-}
-
-int muWifiFriendListTask::mainToFriendCode(muWifiFriendListTask* task) {
-    if (task->m_baseState != 5) {
-        return 0x12;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initFriendCode(muWifiFriendListTask* task) { }
-
-// TODO: clean up, give variables real names
-namespace jj_75D8 {
-
-extern "C" {
-void initRepeatCounter__16muMenuControllerFi(void*, u32);
-void setFriendCodeNumCursorPos__20muWifiFriendListTaskFi(void*, int);
-void setFriendCodeCursorCate__20muWifiFriendListTaskFi(void*, int);
-void dispCode__20muWifiFriendListTaskFv(void*);
-void* getWifiIf__20muWifiFriendListTaskFv();
-int fn_800D1F04(void*, unsigned long long, unsigned char*, unsigned char*);
-}
-
-struct Vec2 {
-    float x, y;
-    Vec2() {}
-    Vec2(const Vec2& v) { x = v.x; y = v.y; }
-};
-struct PadStatus {
-    u32 words[6];
-    Vec2 vectors[3];
-    unsigned char bytes[9];
-    int last;
-};
-struct Input {
-    PadStatus status;
-    Input(const PadStatus& v) : status(v) {}
-};
-static inline gfPadStatus getSysPad() {
-    gfPadStatus status;
-    g_gfPadSystem->getSysPadStatus(0xF0, &status);
-    return status;
-}
-extern "C" int mainFriendCode__20muWifiFriendListTaskFP20muWifiFriendListTask(char* self) {
-    int flags = *(int*)(self + 0x218);
-    Input input(*(PadStatus*)&getSysPad());
-    int digit = *(int*)(self + 0x24FC);
-    int state = *(int*)(self + 0x24F8);
-    switch (state) {
-    case 0:
-        if (flags & 2) {
-            if (++digit >= 10) digit = 0;
-            if (digit == 9) initRepeatCounter__16muMenuControllerFi(self + 0x208, 2);
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            setFriendCodeNumCursorPos__20muWifiFriendListTaskFi(self, digit);
-        }
-        if (flags & 1) {
-            if (--digit < 0) digit = 9;
-            if (digit == 0) initRepeatCounter__16muMenuControllerFi(self + 0x208, 1);
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            setFriendCodeNumCursorPos__20muWifiFriendListTaskFi(self, digit);
-        }
-        if ((flags & 4) && state != 1) {
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            state = 1;
-            setFriendCodeCursorCate__20muWifiFriendListTaskFi(self, 1);
-        }
-        if ((input.status.words[3] & 0x100) || (input.status.words[3] & 0x1000)) {
-            g_sndSystem->playSE((SndID)1, -1, 0, 0, -1);
-            u32 pos = strlen(self + 0x2500);
-            pos = pos < 11 ? pos : 11;
-            self[0x2500 + pos] = digit + '0';
-            self[0x2501 + pos] = 0;
-            dispCode__20muWifiFriendListTaskFv(self);
-            if (pos >= 11) {
-                state = 2;
-                setFriendCodeCursorCate__20muWifiFriendListTaskFi(self, 2);
-            }
-        }
-        break;
-    case 1:
-        if ((flags & 8) && state != 0) {
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            state = 0;
-            setFriendCodeCursorCate__20muWifiFriendListTaskFi(self, 0);
-        }
-        if ((flags & 4) && strlen(self + 0x2500) >= 12) {
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            state = 2;
-            setFriendCodeCursorCate__20muWifiFriendListTaskFi(self, 2);
-        }
-        break;
-    case 2:
-        if (flags & 8) {
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            state = 1;
-            setFriendCodeCursorCate__20muWifiFriendListTaskFi(self, 1);
-        }
-        if ((input.status.words[3] & 0x100) || (input.status.words[3] & 0x1000)) {
-            unsigned char a, b;
-            int result;
-            if (*(unsigned char*)(self + 0x40) == 0) {
-                unsigned long long number = 0;
-                for (int i = 0; i < 12 && (signed char)self[0x2500 + i] != 0; i++)
-                    number = number * 10 + ((signed char)self[0x2500 + i] - '0');
-                result = fn_800D1F04(getWifiIf__20muWifiFriendListTaskFv(), number, &a, &b);
-            } else {
-                result = 1;
-                a = 0;
-                b = 0;
-            }
-            if (result == 0 || a != 0 || b != 0) {
-                if (result == 0) *(int*)(self + 0x2AC4) = 0;
-                else if (a != 0) *(int*)(self + 0x2AC4) = 1;
-                else *(int*)(self + 0x2AC4) = 2;
-                g_sndSystem->playSE((SndID)3, -1, 0, 0, -1);
-                return 0x13;
-            }
-            g_sndSystem->playSE((SndID)1, -1, 0, 0, -1);
-            return 0x15;
-        }
-        break;
-    }
-    int erase = 0;
-    if (((input.status.words[5] & 0x100) || (input.status.words[5] & 0x1000)) && state == 1)
-        erase = 1;
-    if (input.status.words[5] & 0x200) erase = 1;
-    if (erase) {
-        g_sndSystem->playSE((SndID)2, -1, 0, 0, -1);
-        int len = strlen(self + 0x2500);
-        if (len == 0) return 0x14;
-        (self + len)[0x24FF] = 0;
-        dispCode__20muWifiFriendListTaskFv(self);
-        if (state == 2) state = 1;
-        setFriendCodeCursorCate__20muWifiFriendListTaskFi(self, state);
-    }
-    return *(int*)(self + 0x24C4);
-}
-}
-
-void muWifiFriendListTask::initFriendCodeError(muWifiFriendListTask* task) {
-    static const int msgIds[3] = {0x1E, 0x1F, 0x20};
-    task->m_wnd = fn_800BEEB8(0, task->m_msg->getBinary(), msgIds[task->m_codeError], task->m_resFile, task->m_scnRoot, 0x1F, 0, 0x2A, 0x2B, 0, 0, 0xF0);
-}
-
-int muWifiFriendListTask::mainFriendCodeError(muWifiFriendListTask* task) {
-    muNoticeWndTask* wnd = task->m_wnd;
-    if (wnd->m_step == 3) {
-        wnd->exit();
-        task->m_wnd = NULL;
-        return 0x12;
-    }
-    return task->m_stepResult;
-}
-
-// MATCH-ONLY: the callee bodies stay calls here.
-#pragma dont_inline on
-void muWifiFriendListTask::initFromFriendCode(muWifiFriendListTask* task) {
-    task->setBaseState(7);
-    task->m_objB0->changeAnimN(3, 1, true, false);
-    task->dispNumFriend();
-    if (task->m_numFriends >= 0x40) {
-        task->setGlobalCursorPos(0);
-    }
-}
-#pragma dont_inline reset
-
-// TODO: clean up, give variables real names
-namespace jj_7CB4 {
-extern "C" void* getWifiIf__20muWifiFriendListTaskFv();
-extern "C" void close__19MuSelctChrNameEntryFv(void*);
-extern "C" int isSaveFriendInfoDone__10NtMatchingFv(int);
-extern int lbl_805A0434;
-
-class Obj {
-public:
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void v8();
-    virtual void v9();
-    virtual void v10();
-    virtual void v11();
-    virtual void v14(int);
-    virtual void v15(int);
-};
-
-extern "C" int mainFromFriendCode__20muWifiFriendListTaskFP20muWifiFriendListTask(void* self) {
-    unsigned char* p = (unsigned char*)self;
-    int r;
-    if (p[0x40] == 0) {
-        getWifiIf__20muWifiFriendListTaskFv();
-        r = isSaveFriendInfoDone__10NtMatchingFv(lbl_805A0434);
-    } else {
-        r = 1;
-    }
-    if (r != 0 && *(int*)(p + 0x2b0) != 7) {
-        Obj* o = *(Obj**)(p + 0x204);
-        o->v15(*(int*)(p + 0x1e4));
-        if (*(int*)(p + 0x2570) != 0) {
-            close__19MuSelctChrNameEntryFv(p + 0x2570);
-        }
-        Obj* n = *(Obj**)(p + 0x1fc);
-        int c;
-        while ((c = *(int*)((char*)n + 0xe4)) != 0) {
-            if (c != 0) {
-                n->v14(c - 1);
-            }
-        }
-        return 2;
-    }
-    return *(int*)(p + 0x24c4);
-}
-}
-
-void muWifiFriendListTask::initFriendCodeToFriendName(muWifiFriendListTask* task) {
-    task->prepareFriendCodeTextBox(1);
-    task->m_objB0->changeAnimN(1, 1, true, false);
-    task->initNameEntry(0);
-    task->m_nameEntry.open(NULL, NULL, 5);
-    task->setFriendCodeTextColor(0);
-    task->dispCode();
-    task->m_msg->printIndex(0x17, 0x14, NULL);
-}
-
-int muWifiFriendListTask::mainFriendCodeToFriendName(muWifiFriendListTask* task) {
-    if (task->m_objB0->isNodeAnimFinished()) {
-        return 0x16;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initFriendName(muWifiFriendListTask* task) {
-    MuObject* obj = task->m_objB4;
-    obj->setFrameVisible(1.0f);
-    obj->setFrameNode((float)task->m_nameEntry.m_caret);
-}
-
-// TODO: clean up, give variables real names
-namespace jj_7EC4 {
-
-extern f32 lbl_14_rodata_4D0;
-extern f64 lbl_14_rodata_4C8;
-
-extern "C" {
-s32 main__19MuSelctChrNameEntryFP11gfPadStatusPcbb(void* self, gfPadStatus* pad, char* text, s32 a, s32 b);
-void addFriendList__20muWifiFriendListTaskFUxPCciUcUcPCci(void* self, s64 v, char* text, s32 a, s32 b, s32 c, char* d, s32 e);
-void sortFriendList__20muWifiFriendListTaskFv(void* self);
-void setFriendListScrollPosDirect__20muWifiFriendListTaskFf(void* self, f32 x);
-void setFriendListCursorPos__20muWifiFriendListTaskFi(void* self, u32 v);
-void redrawFriendList__20muWifiFriendListTaskFv(void* self);
-}
-
-struct Node {
-    virtual void f00();
-    virtual void f01();
-    virtual void f02();
-    virtual void f03();
-    virtual void f04();
-    virtual void f05();
-    virtual void f06();
-    virtual void f07();
-    virtual void f08();
-    virtual void f09();
-    virtual void f10();
-    virtual void f11();
-    virtual void f12(s32 n);
-    virtual void f13();
-    virtual void f14(s32 n);
-    char _04[0xE0];
-    s32 m_count;
-};
-
-struct Self {
-    char _000[0x0B4];
-    MuObject* m_obj;
-    char _0B8[0x1FC - 0x0B8];
-    Node* m_node;
-    char _200[0x210 - 0x200];
-    u32 m_210;
-    u32 m_214;
-    u32 m_218;
-    char _21C[0x24C0 - 0x21C];
-    s32 m_count;
-    s32 m_state;
-    char _24C8[0x24E4 - 0x24C8];
-    s32 m_saved;
-    char _24E8[0x2500 - 0x24E8];
-    char m_digits[0x70];
-    char m_sub[0x84];
-    s32 m_25F4;
-};
-
-inline s32 runInput(Self* self, gfPadStatus pad, char* text, gfPadStatus& tmp) {
-    tmp.m_buttonsCurrentFrame = pad.m_buttonsCurrentFrame;
-    tmp.m_buttonsCurrentFrame2 = pad.m_buttonsCurrentFrame2;
-    tmp.m_buttonsHeld = pad.m_buttonsHeld;
-    tmp.m_buttonsPressedThisFrame = pad.m_buttonsPressedThisFrame;
-    tmp.m_buttonsReleasedThisFrame = pad.m_buttonsReleasedThisFrame;
-    tmp.m_buttonsPressedThisFrame2 = pad.m_buttonsPressedThisFrame2;
-    tmp._0x18 = pad._0x18;
-    tmp._0x1c = pad._0x1c;
-    tmp._0x20 = pad._0x20;
-    tmp._0x24 = pad._0x24;
-    tmp._0x28 = pad._0x28;
-    tmp._0x2c = pad._0x2c;
-    tmp.m_stickX = pad.m_stickX;
-    tmp.m_stickY = pad.m_stickY;
-    tmp.m_subStickX = pad.m_subStickX;
-    tmp.m_subStickY = pad.m_subStickY;
-    tmp.m_lTriggerAnalog = pad.m_lTriggerAnalog;
-    tmp.m_rTriggerAnalog = pad.m_rTriggerAnalog;
-    tmp._0x36 = pad._0x36;
-    tmp._0x37 = pad._0x37;
-    tmp.m_error = pad.m_error;
-    tmp.m_controllerType = pad.m_controllerType;
-    tmp.m_buttonsCurrentFrame2.bits = self->m_210;
-    tmp.m_buttonsPressedThisFrame.bits = self->m_214;
-    tmp.m_buttonsPressedThisFrame2.bits = self->m_218;
-    return main__19MuSelctChrNameEntryFP11gfPadStatusPcbb(self->m_sub, &tmp, text, 1, 1);
-}
-
-inline s32 fetchInput(Self* self, char* text, gfPadStatus& tmp) {
-    gfPadStatus pad;
-    g_gfPadSystem->getSysPadStatus(0xF0, &pad);
-    return runInput(self, pad, text, tmp);
-}
-
-extern "C" s32 mainFriendName__20muWifiFriendListTaskFP20muWifiFriendListTask(Self* self) {
-    s32 result = self->m_state;
-    char flag = 0;
-    char text[0x1C];
-    gfPadStatus tmp;
-    s32 r = fetchInput(self, text, tmp);
-    switch (r) {
-    case 0: {
-        s64 v = 0;
-        s32 i = 0;
-        while (i < 0xC && self->m_digits[i] != 0) {
-            v = v * 10 + (self->m_digits[i] - 0x30);
-            i++;
-        }
-        addFriendList__20muWifiFriendListTaskFUxPCciUcUcPCci(self, v, text, 0, 0, 0, &flag, 0);
-        sortFriendList__20muWifiFriendListTaskFv(self);
-        s32 n = self->m_count - 3;
-        if (n < 0) {
-            n = 0;
-        }
-        self->m_saved = n;
-        setFriendListScrollPosDirect__20muWifiFriendListTaskFf(self, (f32)n);
-        setFriendListCursorPos__20muWifiFriendListTaskFi(self, (u32)(self->m_count - n - 1));
-        redrawFriendList__20muWifiFriendListTaskFv(self);
-        result = 0x14;
-        break;
-    }
-    case 1:
-        result = 0x17;
-        break;
-    case 2:
-        self->m_obj->setFrameNode((f32)self->m_25F4);
-        break;
-    case 0x7fffffff:
-        break;
-    default:
-        break;
-    }
-    if (result != self->m_state) {
-        self->m_obj->setFrameVisible(lbl_14_rodata_4D0);
-        Node* node = self->m_node;
-        while (node->m_count != 0) {
-            if (node->m_count != 0) {
-                node->f12(node->m_count - 1);
-            }
-        }
-    }
-    return result;
-}
-}
-
-void muWifiFriendListTask::initFriendNameToFriendCode(muWifiFriendListTask* task) {
-    task->m_objB0->changeAnimN(2, 1, true, false);
-    task->setFriendCodeTextColor(1);
-    task->dispCode();
-}
-
-// TODO: clean up, give variables real names
-namespace jj_8238 {
-extern "C" {
-int isNodeAnimFinished__8MuObjectFv(void*);
-void close__19MuSelctChrNameEntryFv(void*);
-void prepareFriendCodeTextBox__20muWifiFriendListTaskFi(void*, int);
-void printIndex__5MuMsgFUlUlPv(void*, unsigned long, unsigned long, void*);
-int changeAnimN__8MuObjectFiUlbb(void*, int, int, int, int);
-}
-
-class Scene {
-public:
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void v8();
-    virtual void v9();
-    virtual void v10();
-    virtual void v11();
-    virtual void remove(int);
-
-    char pad[0xE0];
-    int count;
-};
-
-struct Menu {
-    char pad0[0xB0];
-    void* resource;
-    char pad1[0x1FC - 0xB4];
-    Scene* scene;
-    char pad2[0x24C4 - 0x200];
-    int ret;
-    char pad3[4];
-    void* msg;
-    char pad4[0x2570 - 0x24D0];
-    int state;
-};
-
-extern "C" int mainFriendNameToFriendCode__20muWifiFriendListTaskFP20muWifiFriendListTask(Menu* self) {
-    if (isNodeAnimFinished__8MuObjectFv(self->resource)) {
-        if (self->state != 0) {
-            close__19MuSelctChrNameEntryFv(&self->state);
-        }
-        Scene* scene = self->scene;
-        int n;
-        while (n = scene->count) {
-            if (n == 0)
-                continue;
-            scene->remove(n - 1);
-        }
-        prepareFriendCodeTextBox__20muWifiFriendListTaskFi(self, 0);
-        printIndex__5MuMsgFUlUlPv(self->msg, 0x17, 0x13, 0);
-        changeAnimN__8MuObjectFiUlbb(self->resource, 1, 1, 0, 0);
-        return 0x12;
-    }
-    return self->ret;
-}
-}
-
-static inline void printApeal(muWifiFriendListTask* task, int index, const char* text) {
-    char buf[0x54];
-    if (msTagProcessor::strlenUtf8(text, 0x7FFF) > 10) {
-        buf[0] = '\0';
-        Message::appendSubstr(buf, text, 0, 10);
-        int len = strlen(buf);
-        char* end = buf;
-        end += len;
-        *end = '\n';
-        strcpy(end + 1, &text[len]);
-    } else {
-        strcpy(buf, text);
-    }
-    task->m_msg->printf(index + 0x26, buf);
-}
-
-static inline void updateNameEntryCaret(muWifiFriendListTask* task) {
-    bool isApeal = task->m_profileCate == 1 ? true : false;
-    float frame = task->m_nameEntry.m_caret;
-    if (isApeal) {
-        frame += 20.0f;
-    }
-    task->m_objB4->setFrameNode(frame);
-}
-
-// MATCH-ONLY: the callers do not inline it.
-#pragma auto_inline off
-void muWifiFriendListTask::iconListWndScrollMain() {
-    float diff = m_iconScroll - m_iconScrollPos;
-    if (0.0f != diff) {
-        if (__fabsf(diff) >= 0.01f) {
-            m_iconScrollPos += diff / 5.0f;
-        } else {
-            m_iconScrollPos = m_iconScroll;
-        }
-        dispIconList(m_iconScrollPos);
-        dispIconListCursor(m_iconCursorX, m_iconCursorY);
-    }
-}
-#pragma auto_inline reset
-
-#pragma dont_inline on
-void muWifiFriendListTask::dispIconList(float pos) {
-    int count = m_iconCount;
-    nw4r::g3d::ScnMdlExpand* group = m_groups[14];
-    for (int i = 0; i < 42; i++) {
-        group->Remove(m_objs[36 + i]->m_sceneModel);
-    }
-    int rows = 6;
-    float rest = fmod(pos, 1.0);
-    if (0.0f != rest) {
-        rows = 7;
-    }
-    MuObject* base = m_obj184;
-    int no = 0;
-    int icon = (int)pos * 6;
-    for (int row = 0; row < rows && icon < count; row++) {
-        for (int i = 0; i < 6; i++) {
-            char name[8];
-            sprintf(name, "pos%02d", no);
-            if (icon < count) {
-                pasteIconListTex(no + 36, &m_icons[icon]);
-                group->PushBack(m_objs[no + 36]->m_sceneModel, name);
-            }
-            Vec3f trans;
-            base->getPos(&trans, name);
-            trans.m_y = 2.6f + 6.4f * (-row + rest);
-            base->setPos(&trans, name);
-            icon++;
-            no++;
-        }
-    }
-    int numRows = (m_iconCount + 5) / 6;
-    if (numRows > 6) {
-        MuObject* bar = m_objD4;
-        Vec3f trans;
-        bar->getPos(&trans, "downN");
-        float rate = 6.0f / numRows;
-        trans.m_y = -2.0f + -32.0f * rate;
-        bar->setPos(&trans, "downN");
-        bar->getPos(&trans, "upN");
-        float height = fabsf(-32.0f);
-        trans.m_y = pos / (numRows - 6) * -(height - height * rate);
-        bar->setPos(&trans, "upN");
-    }
-}
-#pragma dont_inline reset
-
-// TODO: clean up, give variables real names
-namespace jj_8690 {
-extern "C" {
-extern char lbl_14_data_570[];
-extern double fmod(float, double);
-void PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(void*, void*, char*);
-void setFrameVisible__8MuObjectFf(void*, float);
-int sprintf(char*, const char*, ...);
-}
-
-struct Scene {
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void v8();
-    virtual void v9();
-    virtual void v10();
-    virtual void v11();
-    virtual void v12();
-    virtual void pushback(void*);
-};
-
-struct Model {
-    char pad[0x10];
-    void* model;
-};
-
-struct RoData {
-    float pad0[4];
-    float f10;
-    float pad1[3];
-    double d20;
-    float pad2[5];
-    float f3c;
-};
-
-extern const RoData lbl_14_rodata_4D8;
-
-struct Menu {
-    char pad0[0xD4];
-    void* objectD4;
-    char pad1[0x180 - 0xD8];
-    Model* model180;
-    char pad2[0x1F4 - 0x184];
-    Scene* scene;
-    char pad3[0x2A08 - 0x1F8];
-    float frame2A08;
-    char pad4[0x2A18 - 0x2A0C];
-    unsigned char flag2A18;
-};
-
-extern "C" void dispIconListCursor__20muWifiFriendListTaskFii(Menu* self, char* str, int param) {
-    const RoData* rodata = &lbl_14_rodata_4D8;
-    Scene* scene = self->scene;
-    Model* model = self->model180;
-
-    scene->pushback(model->model);
-
-    if (self->flag2A18 == 0) {
-        float x = self->frame2A08;
-        int frame = (int)x;
-        int digits = 6;
-        if ((float)fmod(x, rodata->d20) != rodata->f10) {
-            digits = 7;
-        }
-        if (param >= frame && param < frame + digits) {
-            char buf[8];
-            sprintf(buf, lbl_14_data_570, str + (param - frame) * 6);
-            PushBack__Q34nw4r3g3d12ScnMdlExpandFPQ34nw4r3g3d6ScnObjPCc(scene, model->model, buf);
-        }
-        setFrameVisible__8MuObjectFf(self->objectD4, rodata->f10);
-    } else {
-        setFrameVisible__8MuObjectFf(self->objectD4, rodata->f3c);
-    }
-}
-}
-
-// TODO: clean up, give variables real names
-namespace jj_878C {
-extern "C" {
-void setBaseState__20muWifiFriendListTaskFi(void* self, int a);
-void setVisibleApealPanelHelp__20muWifiFriendListTaskFi(void* self, int value);
-void dispCursor__20muWifiFriendListTaskFi(void* self, int a);
-int getProfileCursorPosByCate__20muWifiFriendListTaskFiii(int mode, int value, int index);
-void setProfileCursorPos__20muWifiFriendListTaskFi(void* self, int a);
-char* getMyApeal__20muWifiFriendListTaskFPci(char* base, char* dst, int idx);
-void appendSubstr__7MessageFPcPCcii(char* dst, char* src, int a, int b);
-int strlenUtf8__14msTagProcessorFPCci(char* s, int n);
-int changeAnimN__8MuObjectFiUlbb(void* p, int a, int b, int c, int d);
-void printf__5MuMsgFUlPCce(void* msg, unsigned long index, const char* fmt, ...);
-char* strcpy(char* dst, const char* src);
-int strlen(const char* s);
-}
-
-struct VFace {
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void v8();
-    virtual void v9();
-    virtual void v10();
-    virtual void v13(int a, int b);
-};
-
-extern "C" void fn_14_878C(char* self) {
-    char name[0x54];
-    char buf[0x54];
-
-    setBaseState__20muWifiFriendListTaskFi(self, 2);
-    VFace* o = *(VFace**)(self + 0x204);
-    char* t30 = *(char**)(self + 0xC4);
-    o->v13(*(int*)((char*)o + 0xE4), *(int*)(t30 + 0x10));
-    changeAnimN__8MuObjectFiUlbb(t30, 0, 3, 1, 0);
-
-    for (int i = 0; i < 4; i++) {
-        getMyApeal__20muWifiFriendListTaskFPci(self, name, i);
-        if (strlenUtf8__14msTagProcessorFPCci(name, 0x7FFF) > 0xA) {
-            buf[0] = 0;
-            appendSubstr__7MessageFPcPCcii(buf, name, 0, 0xA);
-            int len = strlen(buf);
-            char* p = buf;
-            p += len;
-            *p = 0xA;
-            strcpy(p + 1, name + len);
-        } else {
-            strcpy(buf, name);
-        }
-        printf__5MuMsgFUlPCce(*(void**)(self + 0x24CC), i + 0x26, buf);
-    }
-
-    setVisibleApealPanelHelp__20muWifiFriendListTaskFi(self, 1);
-    VFace* o2 = *(VFace**)(self + 0x204);
-    o2->v13(*(int*)((char*)o2 + 0xE4), *(int*)(self + 0x1E8));
-    changeAnimN__8MuObjectFiUlbb(*(void**)(self + 0xC0), 8, 0x10, 1, 0);
-    changeAnimN__8MuObjectFiUlbb(*(void**)(self + 0x8C), 0, 3, 1, 0);
-    *(int*)(self + 0x2510) = 0;
-    *(int*)(self + 0x2514) = 0;
-    *(int*)(self + 0x2518) = 0;
-    setProfileCursorPos__20muWifiFriendListTaskFi(self, getProfileCursorPosByCate__20muWifiFriendListTaskFiii(0, 0, 0));
-    dispCursor__20muWifiFriendListTaskFi(self, 7);
-}
-}
-
-int muWifiFriendListTask::mainToProfile(muWifiFriendListTask* task) {
-    if (task->m_baseState != 2) {
-        return 0x19;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initProfile(muWifiFriendListTask* task) { }
-
-int muWifiFriendListTask::mainProfile(muWifiFriendListTask* task) {
-    u32 trigger = task->m_controller.m_trigger;
-    PadInput pad(*(PadData*)&getSysPad());
-    // MATCH-ONLY: the category is loaded again for the compare below.
-    int cate = *(volatile int*)&task->m_profileCate;
-    int unk = task->m_unk2514;
-    int apeal = task->m_profileApeal;
-    switch (cate) {
-    case 0:
-        if ((trigger & 2) && unk <= 0) {
-            unk = 1;
-        }
-        if ((trigger & 1) && unk > 0) {
-            unk = 0;
-        }
-        if (trigger & 4) {
-            cate = 1;
-        }
-        break;
-    case 1:
-        if ((trigger & 2) && (apeal == 0 || apeal == 2)) {
-            apeal++;
-        }
-        if ((trigger & 1) && (apeal == 1 || apeal == 3)) {
-            apeal--;
-        }
-        if (trigger & 8) {
-            if (apeal <= 1) {
-                cate = 0;
-            }
-            if (apeal > 1) {
-                apeal -= 2;
-            }
-        }
-        if (trigger & 4) {
-            if (apeal >= 2) {
-                cate = 2;
-            } else {
-                apeal += 2;
-            }
-        }
-        break;
-    case 2:
-        if (trigger & 8) {
-            cate = 1;
-        }
-        break;
-    }
-    if (task->m_profileCate != cate || task->m_unk2514 != unk || task->m_profileApeal != apeal) {
-        g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-    }
-    task->setProfileCursorPos(getProfileCursorPosByCate(cate, unk, apeal));
-    task->m_profileCate = cate;
-    task->m_unk2514 = unk;
-    task->m_profileApeal = apeal;
-    if ((pad.m_data.m_pressed & 0x100) || (pad.m_data.m_pressed & 0x1000)) {
-        g_sndSystem->playSE((SndID)1, -1, 0, 0, -1);
-        if (cate == 0 && unk == 0) {
-            return 0x1D;
-        }
-        return 0x1B;
-    }
-    if (pad.m_data.m_pressed & 0x200) {
-        g_sndSystem->playSE((SndID)2, -1, 0, 0, -1);
-        return 0x1A;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initFromProfile(muWifiFriendListTask* task) {
-    task->setBaseState(4);
-    task->m_obj8C->changeAnimN(1, 3, true, false);
-    task->m_objC4->changeAnimN(1, 3, true, false);
-    task->m_group204->Remove(task->m_unk1E8);
-    if (task->m_flag40 == 0) {
-        task->flushMyProfile();
-        u8* wifi = (u8*)getWifiIf();
-        wifi[0xFCA] &= ~0x10;
-        thSaveUserDataNow__10NtMatchingFv();
-    }
-}
-
-// TODO: clean up, give variables real names
-namespace jj_8D34 {
-extern "C" {
-extern char lbl_14_data_584[];
-extern float lbl_14_rodata_518;
-extern int lbl_805A0434;
-
-void removeObj__20muWifiFriendListTaskFP8MuObject(void* self, int v);
-void setVisibleApealPanelHelp__20muWifiFriendListTaskFi(void* self, int v);
-void dispCursor__20muWifiFriendListTaskFi(void* self, int v);
-void getWifiIf__20muWifiFriendListTaskFv();
-void appendSubstr__7MessageFPcPCcii(char* out, char* src, int a, int b);
-int strlenUtf8__14msTagProcessorFPCci(char* p, int n);
-int isSaveFriendInfoDone__10NtMatchingFv(int x);
-void printf__5MuMsgFUlPCce(void* msg, unsigned long idx, const char* fmt, ...);
-unsigned long strlen(const char* s);
-char* strcpy(char* d, const char* s);
-}
-
-class MuObj {
-public:
-    virtual void s0();
-    virtual void s1();
-    virtual void s2();
-    virtual void s3();
-    virtual void s4();
-    virtual void s5();
-    virtual float s6();
-};
-
-extern "C" int mainFromProfile__20muWifiFriendListTaskFP20muWifiFriendListTask(char* self) {
-    char buf[0x60];
-    char* d;
-    int flag;
-
-    if (*(unsigned char*)(self + 0x40) == 0) {
-        getWifiIf__20muWifiFriendListTaskFv();
-        flag = isSaveFriendInfoDone__10NtMatchingFv(lbl_805A0434);
-    } else {
-        flag = 1;
-    }
-
-    MuObj* obj = *(MuObj**)(*(char**)(*(char**)(self + 0x4c) + 0x14) + 0xc);
-    float f = obj->s6();
-
-    if (f >= lbl_14_rodata_518) {
-        d = lbl_14_data_584;
-        int i = 0;
-        do {
-            if (strlenUtf8__14msTagProcessorFPCci(d, 0x7fff) > 10) {
-                buf[0] = 0;
-                appendSubstr__7MessageFPcPCcii(buf, d, 0, 10);
-                int len = (int)strlen(buf);
-                buf[len] = 10;
-                strcpy(buf + len + 1, d + len);
-            } else {
-                strcpy(buf, d);
-            }
-            printf__5MuMsgFUlPCce(*(void**)(self + 0x24cc), i + 0x26, buf);
-            i++;
-        } while (i < 4);
-        setVisibleApealPanelHelp__20muWifiFriendListTaskFi(self, 0);
-    }
-
-    if (flag != 0 && *(int*)(self + 0x2b0) != 4) {
-        removeObj__20muWifiFriendListTaskFP8MuObject(self, *(int*)(self + 0xc4));
-        dispCursor__20muWifiFriendListTaskFi(self, 0);
-        return 2;
-    }
-    return *(int*)(self + 0x24c4);
-}
-}
-
-void muWifiFriendListTask::initToProfileName(muWifiFriendListTask* task) {
-    static const u8 modes[7] = {0, 1, 2, 3, 4, 5, 6};
-    task->initNameEntry(modes[getProfileCursorPosByCate(task->m_profileCate, task->m_unk2514, task->m_profileApeal)]);
-    char text[0x54];
-    char* buf;
-    int maxLen;
-    switch (task->m_profileCate) {
-    case 0:
-        task->getMyName(text);
-        buf = NULL;
-        maxLen = 0;
-        break;
-    case 1:
-        task->getMyApeal(text, task->m_profileApeal);
-        buf = task->m_profileText;
-        maxLen = 20;
-        break;
-    case 2:
-        task->getMyComment(text);
-        buf = task->m_profileText;
-        maxLen = 20;
-        break;
-    }
-    task->m_nameEntry.open(text, buf, maxLen);
-    if (task->m_profileCate != 0) {
-        updateNameEntryCaret(task);
-    }
-    MuObject* obj = task->m_objC0;
-    obj->m_modelAnim->m_anmObjChrRes->SetUpdateRate(1.0f);
-    obj->changeAnimN(7, 0x10, true, false);
-}
-
-int muWifiFriendListTask::mainToProfileName(muWifiFriendListTask* task) {
-    if (task->m_objC0->isNodeAnimFinished()) {
-        return 0x1C;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initProfileName(muWifiFriendListTask* task) { }
-
-int muWifiFriendListTask::mainProfileName(muWifiFriendListTask* task) {
-    int step = task->m_stepResult;
-    bool isDecided = false;
-    char text[0x54];
-    PadInput pad(*(PadData*)&getSysPad());
-    pad.m_data.m_buttons[1] = task->m_controller.m_held;
-    pad.m_data.m_pressed = task->m_controller.m_pressed;
-    pad.m_data.m_buttons2[1] = task->m_controller.m_trigger;
-    switch (task->m_nameEntry.main((gfPadStatus*)&pad, text, true, true)) {
-    case MuSelctChrNameEntry::Result_Decided:
-        isDecided = true;
-        step = 0x19;
-        break;
-    case MuSelctChrNameEntry::Result_Cancelled:
-        step = 0x19;
-        break;
-    case MuSelctChrNameEntry::Result_Editing:
-        if (task->m_profileCate != 0) {
-            updateNameEntryCaret(task);
-            if (task->m_profileCate == 1) {
-                printApeal(task, task->m_profileApeal, task->m_profileText);
-            }
-        }
-        break;
-    case 0x7FFFFFFF:
-        break;
-    }
-    if (step != task->m_stepResult) {
-        if (isDecided) {
-            switch (task->m_profileCate) {
-            case 0:
-                task->setMyName(text);
-                break;
-            case 1:
-                task->setMyApeal(text, task->m_profileApeal);
-                break;
-            case 2:
-                task->setMyComment(text);
-                break;
-            }
-        }
-        switch (task->m_profileCate) {
-        case 0:
-        case 2:
-            dispMyPanel__20muWifiFriendListTaskFv(task);
-            break;
-        case 1: {
-            char apeal[0x54];
-            task->getMyApeal(apeal, task->m_profileApeal);
-            printApeal(task, task->m_profileApeal, apeal);
-            break;
-        }
-        }
-        task->m_nameEntry.close();
-        task->m_msg->printf(0x2B, "");
-        MuObject* obj = task->m_objC0;
-        obj->setFrameNode(0.0f);
-        obj->m_modelAnim->m_anmObjChrRes->SetUpdateRate(0.0f);
-        obj->changeAnimN(8, 0x10, true, false);
-        task->m_groups[16]->Remove(task->m_objB4->m_sceneModel);
-    }
-    return step;
-}
-
-// TODO: clean up, give variables real names
-namespace jj_9484 {
-extern "C" void dispIconList__20muWifiFriendListTaskFf(void*, unsigned int, float, float);
-extern "C" void dispIconListCursor__20muWifiFriendListTaskFii(void*, int, int);
-extern "C" int changeAnimN__8MuObjectFiUlbb(void*, int, int, int, int);
-
-struct Object {
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-    virtual void v4();
-    virtual void v5();
-    virtual void v6();
-    virtual void v7();
-    virtual void v8();
-    virtual void v9();
-    virtual void v10();
-    virtual void call(void*, int);
-    char pad[0xE4 - 4];
-    void* arg;
-};
-
-extern "C" void initAppearIconWnd__20muWifiFriendListTaskFP20muWifiFriendListTask(char* self) {
-    Object* obj = *(Object**)(self + 0x204);
-    obj->call(obj->arg, *(int*)(self + 0x1EC));
-    int v = *(int*)(self + 0x2A0C);
-    float f = (float)v;
-    *(int*)(self + 0x2A0C) = v;
-    *(float*)(self + 0x2A08) = f;
-    dispIconList__20muWifiFriendListTaskFf(self, (unsigned int)v ^ 0x80000000u, (float)v, f);
-    dispIconListCursor__20muWifiFriendListTaskFii(self, *(int*)(self + 0x2A10), *(int*)(self + 0x2A14));
-    changeAnimN__8MuObjectFiUlbb(*(void**)(self + 0xC8), 0, 1, 1, 0);
-    changeAnimN__8MuObjectFiUlbb(*(void**)(self + 0xC0), 7, 0x10, 1, 0);
-}
-}
-
-int muWifiFriendListTask::mainAppearIconWnd(muWifiFriendListTask* task) {
-    if (task->m_objC8->isNodeAnimFinished()) {
-        return 0x1E;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initSelectIcon(muWifiFriendListTask* task) { }
-
-static inline int getIconCursorX(muWifiFriendListTask* task) {
-    int x = task->m_iconCursorX;
-    return x;
-}
-int muWifiFriendListTask::mainSelectIcon(muWifiFriendListTask* task) {
-    int rows;
-    u32 trigger;
-    u32 pressed;
-    u32 subRepeat;
-    int x;
-    int y;
-    int scroll;
-    PadInput pad(*(PadData*)&getSysPad());
-    scroll = task->m_iconScroll;
-    x = getIconCursorX(task);
-    trigger = task->m_controller.m_trigger;
-    pressed = task->m_controller.m_pressed;
-    subRepeat = task->m_controller.m_subRepeat;
-    y = task->m_iconCursorY;
-    rows = (task->m_iconCount + 5) / 6;
-    int lastColumns = task->m_iconCount % 6;
-    if (lastColumns <= 0) {
-        lastColumns = 6;
-    }
-    bool hasScroll = rows > 6;
-    if (hasScroll) {
-        if (subRepeat & 8) {
-            scroll -= 6;
-            if (scroll < 0) {
-                scroll = 0;
-            }
-            if (task->m_iconScroll != scroll) {
-                g_sndSystem->playSE((SndID)7, -1, 0, 0, -1);
-            }
-        }
-        if (subRepeat & 4) {
-            int old = scroll;
-            scroll += 6;
-            if (scroll > rows - 6) {
-                scroll = rows - 6;
-            }
-            if (old != scroll) {
-                g_sndSystem->playSE((SndID)7, -1, 0, 0, -1);
-            }
-        }
-        int diff = scroll - task->m_iconScroll;
-        if (diff != 0) {
-            y += diff;
-            if (y >= rows - 1 && x >= lastColumns) {
-                x = lastColumns - 1;
-            }
-        }
-    }
-    if (task->m_isIconScrollBar) {
-        int old = scroll;
-        if (scroll > 0) {
-            if (trigger & 8) {
-                scroll -= 6;
-                if (scroll < 0) {
-                    scroll = 0;
-                }
-            }
-        } else if (pressed & 8) {
-            scroll = rows - 6;
-        }
-        if (scroll < rows - 6) {
-            if (trigger & 4) {
-                scroll += 6;
-                if (scroll >= rows - 6) {
-                    scroll = rows - 6;
-                }
-            }
-        } else if (pressed & 4) {
-            scroll = 0;
-        }
-        if (old != scroll) {
-            g_sndSystem->playSE((SndID)7, -1, 0, 0, -1);
-        }
-        int diff = scroll - old;
-        if (diff != 0) {
-            y += diff;
-            if (y >= rows - 1 && x >= lastColumns) {
-                x = lastColumns - 1;
-            }
-        }
-        if (trigger & 2) {
-            x = 0;
-            task->m_isIconScrollBar = false;
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-        }
-        if (trigger & 1) {
-            int columns = 6;
-            if (y >= rows - 1) {
-                columns = lastColumns;
-            }
-            x = columns - 1;
-            task->m_isIconScrollBar = false;
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-        }
-    } else {
-        if (trigger & 8) {
-            if (--y < 0) {
-                y = rows - 1;
-            }
-            if (y <= 0) {
-                task->m_controller.initRepeatCounter(8);
-            }
-            if (y >= rows - 1 && x >= lastColumns) {
-                x = lastColumns - 1;
-            }
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-        }
-        if (trigger & 4) {
-            if (++y >= rows) {
-                y = 0;
-            }
-            if (y >= rows - 1) {
-                task->m_controller.initRepeatCounter(4);
-                if (x >= lastColumns) {
-                    x = lastColumns - 1;
-                }
-            }
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-        }
-        if (y < scroll) {
-            scroll = y;
-        } else if (y >= scroll + 6) {
-            scroll = y - 5;
-        }
-        if (trigger & 2) {
-            int columns = y >= rows - 1 ? lastColumns : 6;
-            if (++x >= columns) {
-                if (hasScroll) {
-                    task->m_isIconScrollBar = true;
-                } else {
-                    x = 0;
-                }
-            }
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            if (x >= columns - 1) {
-                task->m_controller.initRepeatCounter(2);
-            }
-        }
-        if (trigger & 1) {
-            if (--x < 0) {
-                if (hasScroll) {
-                    task->m_isIconScrollBar = true;
-                } else {
-                    int columns = 6;
-                    if (y >= rows - 1) {
-                        columns = lastColumns;
-                    }
-                    x = columns - 1;
-                }
-            }
-            g_sndSystem->playSE((SndID)0, -1, 0, 0, -1);
-            if (x <= 0) {
-                task->m_controller.initRepeatCounter(1);
-            }
-        }
-    }
-    if (scroll != task->m_iconScroll) {
-        task->m_iconScroll = scroll;
-    }
-    if (x != task->m_iconCursorX || y != task->m_iconCursorY) {
-        task->dispIconListCursor(x, y);
-        task->m_iconCursorX = x;
-        task->m_iconCursorY = y;
-    }
-    if (((pad.m_data.m_pressed & 0x100) || (pad.m_data.m_pressed & 0x1000)) && !task->m_isIconScrollBar) {
-        g_sndSystem->playSE((SndID)1, -1, 0, 0, -1);
-        task->setMyIconList(&task->m_icons[x + y * 6]);
-        dispMyPanel__20muWifiFriendListTaskFv(task);
-        return 0x1F;
-    }
-    if (pad.m_data.m_pressed & 0x200) {
-        g_sndSystem->playSE((SndID)2, -1, 0, 0, -1);
-        return 0x1F;
-    }
-    return task->m_stepResult;
-}
-
-void muWifiFriendListTask::initLeaveIconWnd(muWifiFriendListTask* task) {
-    task->m_objC8->changeAnimN(1, 1, true, false);
-}
-
-int muWifiFriendListTask::mainLeaveIconWnd(muWifiFriendListTask* task) {
-    if (task->m_objC8->isNodeAnimFinished()) {
-        task->m_group204->Remove(task->m_unk1EC);
-        task->m_objC0->changeAnimN(8, 0x10, true, false);
-        return 0x19;
-    }
-    return task->m_stepResult;
-}
+// BYTES: twelve unreferenced words follow the game mode table in the original module.
+// HYPOTHESIS: the three middle values are floats. The original names are unknown.
+extern const u32 lbl_14_rodata_488[] = {3, 4, 0x80};
+extern const float lbl_14_rodata_494[] = {7.9f, -19.0f, -2.0f};
+extern const u32 lbl_14_rodata_4A0[] = {8, 1, 0x21, 0xF, 4, 3};

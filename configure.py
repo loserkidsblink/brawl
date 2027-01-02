@@ -6825,7 +6825,7 @@ config.libs = [
         "cflags": cflags_rel,
         "host": False,
         "objects": [
-            Object(NonMatching, "mo_menu/mu_wifi_friend_list.cpp"),
+            Object(Matching, "mo_menu/mu_wifi_friend_list.cpp"),
             Object(Matching, "mo_menu/mu_wifi_friend_code.cpp"),
             Object(Matching, "mo_menu/mu_wifi_friend_profile.cpp"),
         ],
