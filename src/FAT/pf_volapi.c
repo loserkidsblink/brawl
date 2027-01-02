@@ -27,7 +27,9 @@ typedef struct PF2_VOL_SET_HEAD {
     u8 volumes[26][0x1FC8];
 } PF2_VOL_SET_HEAD;
 
-extern PF2_VOL_SET_HEAD lbl_805644C0;
+// PFVOL_InitModule clears 26 volumes of 0x1FC8 bytes following the 0xA0-byte header.
+// Together they span .bss from 805644C0 up to the FA buffers at 80597FB0.
+PF2_VOL_SET_HEAD lbl_805644C0 = { 0 };
 
 extern char *PFVOL_GetVolumeFromDrvChar(s8);
 

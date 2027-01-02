@@ -5799,6 +5799,7 @@ FAT/pf_sector.c:
 
 FAT/pf_volapi.c:
 	.text       start:0x803E94E8 end:0x803EAEAC
+	.bss        start:0x805644C0 end:0x80597FB0
 
 FAT/pf_code.c:
 	.text       start:0x803EAEAC end:0x803EB3BC
