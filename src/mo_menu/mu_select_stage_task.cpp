@@ -1725,6 +1725,10 @@ void muSelectStageTask::editLoadingProc() {
     }
 }
 
+// BYTES: The three bytes before the button masks match both team tables.
+// Unlike the two in dispPlayerFace, this copy has no direct references.
+extern const u8 lbl_11_rodata_1AC[] = {0, 1, 3};
+
 // The buttons that can be held for the choice, for each kind of controller: X or Y, and L or R.
 // Returns 1 or 2 for the pair that is held, 0 for none.
 inline int getAltButton(const gfPadStatus* pad) {
