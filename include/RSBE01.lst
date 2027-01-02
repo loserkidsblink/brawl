@@ -44018,6 +44018,8 @@ CC008000:WGPIPE
 27,5,79168:__RTTI__20itDamageEffectorImpl
 27,5,79170:__vt__22itDamageTransactorImpl
 27,5,79238:__RTTI__22itDamageTransactorImpl
+27,5,79498:__vt__60soInstanceManagerFullPropertyUniqImpl<P15soKineticEnergy,11>
+27,5,79580:__RTTI__60soInstanceManagerFullPropertyUniqImpl<P15soKineticEnergy,11>
 27,5,79620:__RTTI__20itKineticRotEnergy3f
 27,5,79668:__RTTI__17itKineticEnergy3f
 27,5,796F8:__RTTI__24itKineticEnergyInterface
