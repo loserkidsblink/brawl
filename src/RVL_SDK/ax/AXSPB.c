@@ -249,10 +249,8 @@ extern s32 __AXMaxVoices;
 extern s32 __AXNumVoices;
 extern u32 __AXRecDspCycles;
 extern u32 __AXMaxDspCycles;
-extern u32 lbl_80478160[];
-#define __AXMixCycles lbl_804780E0
-extern u32 lbl_804780E0[];
-#define __AXRmtMixCycles lbl_80478160
+extern u32 __AXMixCycles[32];
+extern u32 __AXRmtMixCycles[4];
 
 s32 __AXGetNumVoices(void) {
     return __AXNumVoices;
