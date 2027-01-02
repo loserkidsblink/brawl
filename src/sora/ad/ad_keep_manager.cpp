@@ -83,17 +83,6 @@ void adKeepManager::resetGlobalFlag() {
     memcpy(m_globalFlags, getAdvData()->m_globalFlags, 0x80);
 }
 
-// HYPOTHESIS: per map point, two ranges of global flags that count towards its completion and the weight of the point
-// in the whole adventure.
-struct adMapPointFlagRange {
-    u16 m_firstNum;
-    u16 m_firstStart;
-    u16 m_secondNum;
-    u16 m_secondStart;
-    float m_weight;
-};
-extern adMapPointFlagRange lbl_804629C8[34];
-
 // Counts the cleared steps and set flags of a map point, stores its percentage and marks it complete when everything is
 // done; returns the point's share of the whole adventure.
 float adKeepManager::setMapPointClearPercent(u32 index, s32 stepId, s32* clearNum, s32* totalNum) {
@@ -113,16 +102,16 @@ float adKeepManager::setMapPointClearPercent(u32 index, s32 stepId, s32* clearNu
             }
         }
     }
-    u32 num = lbl_804629C8[index].m_firstNum;
-    u32 start = lbl_804629C8[index].m_firstStart;
+    u32 num = g_adMapPointFlagRanges[index].m_firstNum;
+    u32 start = g_adMapPointFlagRanges[index].m_firstStart;
     *totalNum += num;
     for (u32 i = 0; i < num; i++) {
         if (getAdvData()->m_globalFlags[(start + i) >> 5] & (1 << ((start + i) & 0x1F))) {
             (*clearNum)++;
         }
     }
-    num = lbl_804629C8[index].m_secondNum;
-    start = lbl_804629C8[index].m_secondStart;
+    num = g_adMapPointFlagRanges[index].m_secondNum;
+    start = g_adMapPointFlagRanges[index].m_secondStart;
     *totalNum += num;
     for (u32 i = 0; i < num; i++) {
         u32 id = start + i;
@@ -142,7 +131,7 @@ float adKeepManager::setMapPointClearPercent(u32 index, s32 stepId, s32* clearNu
     if ((u32)*clearNum == (u32)*totalNum) {
         getAdvData()->m_levels[index].m_kind = 4;
     }
-    return lbl_804629C8[index].m_weight * ((float)(u32)*clearNum / (float)(u32)*totalNum);
+    return g_adMapPointFlagRanges[index].m_weight * ((float)(u32)*clearNum / (float)(u32)*totalNum);
 }
 
 void adKeepManager::setStageFlag(u32 id, bool on) {

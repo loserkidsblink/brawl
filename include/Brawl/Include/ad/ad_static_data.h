@@ -14,3 +14,14 @@ public:
     static u32 getAllStepNum();
 };
 static_assert(sizeof(adventureStaticData) == 8, "Class is the wrong size!");
+
+// HYPOTHESIS: per map point, two ranges of global flags that count towards its completion and the weight of the point
+// in the whole adventure.
+struct adMapPointFlagRange {
+    u16 m_firstNum;
+    u16 m_firstStart;
+    u16 m_secondNum;
+    u16 m_secondStart;
+    float m_weight;
+};
+extern adMapPointFlagRange g_adMapPointFlagRanges[34];

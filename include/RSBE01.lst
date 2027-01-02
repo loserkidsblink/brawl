@@ -12845,6 +12845,7 @@ CC008000:WGPIPE
 804620C4:__vt__12nteCheckData
 80462130:__vt__11nteBootTask
 804621C0:s_adventureStaticData__19adventureStaticData
+804629C8:g_adMapPointFlagRanges
 80462B60:s_taskName__10adAutoSave
 80462B88:__vt__10adAutoSave
 80462C08:__vt__21stDataSimpleContainer

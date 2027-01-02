@@ -1399,7 +1399,7 @@ sora/ad/ad_keep_manager.cpp:
 
 sora/ad/ad_static_data.cpp:
 	.text       start:0x8015B09C end:0x8015B0E0
-	.data       start:0x804621C0 end:0x804629C8
+	.data       start:0x804621C0 end:0x80462B60
 
 sora/ad/ad_seal_info.cpp:
 	.text       start:0x8015B0E0 end:0x8015B4F0
