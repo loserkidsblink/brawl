@@ -1,3 +1,5 @@
-// The BaseItem vtable adjustor thunks sit in a separate text range of the original it_item unit.
-// TODO: clean up - this unit only re-compiles it_item.cpp so the thunks emit; the real fix is merging the text ranges into one unit.
+// Only the adjustor thunks belong to this text range. As in wn_weapon.cpp,
+// updateLogAttackInfo follows setAttackPowerMulPattern in the original thunk order.
+#define SO_ARTICLE_LOG_HELPER_LATE
+#define IT_ITEM_THUNKS
 #include "../src/mo_melee/sora_melee/it/it_item.cpp"

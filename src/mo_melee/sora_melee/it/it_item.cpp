@@ -151,6 +151,7 @@ struct ItValueAccesserHyp {
 extern char g_itValueAccesser[];
 #define itValueAccesserGlobal (*reinterpret_cast<ItValueAccesserHyp*>(g_itValueAccesser))
 
+#ifndef IT_ITEM_THUNKS
 // HYPOTHESIS: the link event (kind 0x3F) the item sends to its holder when it hit something: the item and its strongest
 // attack power.
 struct soLinkItemAttackEventArgs : public soLinkEventArgs {
@@ -2251,6 +2252,10 @@ void BaseItem::reqLostEffect() {
 
 void BaseItem::notifyEventChangeSituation(SituationKind kind, SituationKind prevKind, soModuleAccesser* moduleAccesser) { }
 
+#else
+// The key virtual emits the BaseItem adjustor thunks. The original processUpdate is in the first text run.
+__declspec(weak)
+#endif
 // Frame update: a freshly dropped item goes to its Initialize status (once, when the frame is estimated), the StageObject
 // pass runs, and the per frame attack bookkeeping is cleared. An item that can hurt by speed (flag Use_Speed_Power, no
 // trait that forbids it) tells its attack module the throw speed power from the parameters.
@@ -2282,6 +2287,7 @@ void BaseItem::processUpdate() {
     m_customizer->onProcessUpdate(this);
 }
 
+#ifndef IT_ITEM_THUNKS
 // Items run the customizer after the StageObject pass (and the kinetic module before it).
 void BaseItem::processMapCorrection() {
     m_kineticModule.onProcessMapCorrection(m_moduleAccesser);
@@ -4305,4 +4311,4 @@ extern "C" void* fn_27_2905F0(void* p, s32 size) {
     return p;
 }
 }
-
+#endif
