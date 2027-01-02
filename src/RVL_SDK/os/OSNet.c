@@ -42,3 +42,14 @@ void __OSInitNet(void) {
         }
     }
 }
+
+// The WiiConnect24 strings following the OSNet messages survive without
+// their callers. See the same sequence in src/revolution/OS/OSNet.c.
+__declspec(force_export) static char sPrepareShutdown[] = "NWC24iPrepareShutdown";
+__declspec(force_export) static char sRequestDevice[] = "/dev/net/kd/request";
+__declspec(force_export) static char sSuspendScheduler[] = "NWC24SuspendScheduler";
+__declspec(force_export) static char sResumeScheduler[] = "NWC24ResumeScheduler";
+__declspec(force_export) static char sRequestShutdown[] = "NWC24iRequestShutdown";
+__declspec(force_export) static char sShutdownFailed[] = "NWC24Shutdown_: Give up!\n";
+__declspec(force_export) static char sSetRtcCounter[] = "NWC24iSetRtcCounter_";
+__declspec(force_export) static char sTimeDevice[] = "/dev/net/kd/time";
