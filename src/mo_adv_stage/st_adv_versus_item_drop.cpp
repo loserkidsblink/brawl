@@ -16,31 +16,7 @@ struct stAdvItemDropEntry {
 static stAdvItemDropEntry s_itemDropEntry0(0xFF, 0);
 static stAdvItemDropEntry s_itemDropEntry1(0xFF, 1);
 
-// The item drop of the adventure versus stages: once started it creates an item of its item table at a random item
-// position of the stage, every [min, max) frames (picked at random each time).
-// HYPOTHESIS: the member names follow how the functions use them.
-class stAdventureVersusItemDrop : public gfTask {
-public:
-    stPositions* m_positions;      // 0x40
-    itGenSheetKind m_sheetKind;    // 0x44
-    u8 m_isActive;                 // 0x4C
-    u8 m_isReady;                  // 0x4D
-    u8 m_isStarted;                // 0x4E
-    u32 m_minInterval;             // 0x50
-    u32 m_maxInterval;             // 0x54
-    u32 m_interval;                // 0x58
-    u32 m_frame;                   // 0x5C
-    u32 m_waitFrame;               // 0x60
-
-    void reset();
-    void ready(stPositions* positions, u32 minInterval, u32 maxInterval);
-    void start();
-    void end();
-    u8 isReady();
-    u8 isStarted();
-    virtual void processUpdate();
-    virtual ~stAdventureVersusItemDrop();
-};
+#include <sora_adv_stage/st_adv_versus_item_drop.h>
 
 void stAdventureVersusItemDrop::reset() {
     m_positions = NULL;
@@ -78,11 +54,11 @@ void stAdventureVersusItemDrop::end() {
     m_frame = 0;
 }
 
-u8 stAdventureVersusItemDrop::isReady() {
+bool stAdventureVersusItemDrop::isReady() {
     return m_isReady;
 }
 
-u8 stAdventureVersusItemDrop::isStarted() {
+bool stAdventureVersusItemDrop::isStarted() {
     return m_isStarted;
 }
 

@@ -2818,6 +2818,10 @@ config.libs = [
             Object(Matching, "mo_adv_stage/mu_adv_savepoint.cpp"),
             Object(Matching, "mo_adv_stage/mo_adv_stage.cpp"),
             Object(NonMatching, "mo_adv_stage/st_adventure2.cpp"),
+            Object(Matching, "mo_adv_stage/st_adventure2_items.cpp"),
+            # The weak instantiations and the static initializer follow the item and archive methods.
+            Object(NonMatching, "mo_adv_stage/after_items/st_adventure2.cpp",
+                   source="mo_adv_stage/st_adventure2.cpp"),
             Object(Matching, "mo_adv_stage/st_trigger_observe_adv.cpp"),
             Object(Matching, "mo_adv_stage/st_trigger_actor.cpp"),
             Object(Matching, "mo_adv_stage/st_trigger_actor_enemy.cpp"),
