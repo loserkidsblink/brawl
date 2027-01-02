@@ -4359,6 +4359,8 @@ havok/hkConstraintInstance.cpp:
 
 havok/hkConstraintSolverSetup.cpp:
 	.text       start:0x802DF6E4 end:0x802E0E40
+	.rodata     start:0x80412960 end:0x804129D0
+	.sdata2     start:0x805A4310 end:0x805A4328
 
 havok/hkEntity.cpp:
 	.text       start:0x802E0E40 end:0x802E1FCC

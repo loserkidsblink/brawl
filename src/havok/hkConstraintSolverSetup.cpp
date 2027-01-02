@@ -254,7 +254,6 @@ hkBool hkConstraintSolverSetup::internalIsMemoryOkForNewJacobianElements(hkConst
 
 extern "C" void fn_802987AC(const hkSolverInfo* solverInfo, char* schemas, char* accumulators,
                             char* jacobianBuffer, char* results);
-extern "C" hkReal lbl_805A4310;
 
 // subSolve (based on jj-link/brawl fn_802E0D84). Both callers of fn_802987AC pass the same regions used
 // in hkContinuousSimulation. Region 3 advances by four bytes per solver result.
@@ -265,7 +264,7 @@ extern "C" void fn_802E0D84(hkConstraintSolverResources& s, int arg) {
     }
     hkReal* p = (hkReal*)s.m_region3Cursor2;
     hkReal* end;
-    hkReal val = lbl_805A4310;
+    hkReal val = 0.0f;
     while (p < (end = (hkReal*)s.m_region3Cursor)) {
         *p = val;
         p++;
