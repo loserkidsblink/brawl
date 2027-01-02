@@ -12761,6 +12761,9 @@ CC008000:WGPIPE
 80454FD0:__vt__16cmTechController
 80455000:__vt__22cmMeleeFixedController
 80455048:__vt__16cmDemoController
+80455078:g_defaultStageCamera
+804550B8:g_defaultPauseCamera
+80455108:g_defaultFixedCamera
 80455458:g_muCharColors
 804556D8:g_muStockInfo
 80455AA8:g_muEntryPairs
