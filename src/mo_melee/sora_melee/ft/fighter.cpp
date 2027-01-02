@@ -572,7 +572,7 @@ template class soEventObserver<ftEntryEventObserver>;
 soCollisionReflectorEventObserver::~soCollisionReflectorEventObserver() {}
 
 // HYPOTHESIS: per-fighter flags; bit 2 requests the common Final Smash sound.
-extern const u8 lbl_27_rodata_1E18[];
+extern const u8 g_ftKindFlags[];
 
 // HYPOTHESIS: common effect indices for the collision-hit statuses; negative means no effect.
 
@@ -1056,7 +1056,7 @@ void Fighter::createModel(u32 resId, void* unk2) {
     int nodeId = model.getRealNodeId(model.getCorrectNodeId(0x12d));
     const u32& etcResId = getModuleAccesser()->getResourceModule().getResourceIdAccesser()->getEtcResId();
     if (etcResId != 0xffff) {
-        flag = (lbl_27_rodata_1E18[getFtKind()] >> 3) & 1;
+        flag = (g_ftKindFlags[getFtKind()] >> 3) & 1;
         soModuleAccesser* moduleAccesser = getModuleAccesser();
         if (resId == 0xffff) {
             resId = etcResId;
@@ -1094,7 +1094,7 @@ void Fighter::attachInstance() {
         physicsModule->unk18(
             etcResId, data->unk6C, data->unk70, nodeId, s_invalidPhysicsId,
             soValueAccesser::getConstantIndefinite(m_moduleAccesser, 0xa800, 0),
-            (lbl_27_rodata_1E18[kind] >> 3) & 1, -1);
+            (g_ftKindFlags[kind] >> 3) & 1, -1);
     }
     int hipNode = m_moduleAccesser->getModelModule().getCorrectNodeId(0x12d);
     int xRotNode = m_moduleAccesser->getModelModule().getCorrectNodeId(0x12e);
@@ -2101,7 +2101,7 @@ void Fighter::startFinal() {
     float slowRate = soValueAccesser::getConstantFloat(moduleAccesser, 0xc29, 0);
     int slowFrames = soValueAccesser::getConstantInt(moduleAccesser, 0x59e7, 0);
     m_outsideEventPresenter.notifyOutsideEventFinalSlow(slowRate, slowFrames);
-    if (lbl_27_rodata_1E18[getFtKind()] & 4) {
+    if (g_ftKindFlags[getFtKind()] & 4) {
         moduleAccesser->getSoundModule().playSENo3d(static_cast<SndID>(0xdb), false);
     }
     moduleAccesser->getWorkManageModule().offFlag(0x12000008);
@@ -4888,7 +4888,7 @@ int getConstantInt__15soValueAccesserFP16soModuleAccesserUlUl(
 float getConstantFloat__15soValueAccesserFP16soModuleAccesserUlUl(
     soModuleAccesser*, unsigned int, unsigned int);
 extern void* g_ftManager;
-extern const unsigned char lbl_27_rodata_1E18[];
+extern const unsigned char g_ftKindFlags[];
 extern const float lbl_27_rodata_1048;
 extern const float lbl_27_rodata_1058;
 }
@@ -4927,7 +4927,7 @@ extern "C" void endFinal__7FighterFbbb(Self* self, unsigned int arg1, unsigned i
             MODULES->slow->slot16();
         }
 
-        if (lbl_27_rodata_1E18[self->slot186()] & 4)
+        if (g_ftKindFlags[self->slot186()] & 4)
             MODULES->sound->slot19(0xdb, 0);
 
         exitFinal__9ftManagerFii(g_ftManager, (unsigned int)self->field10c, arg3);
@@ -5455,7 +5455,7 @@ extern "C" void toDead__7FighterFQ37Fighter4Dead6Reason(Fighter* f, int arg) {
 namespace jj_130D64 {
 extern "C" void endFinal__7FighterFbbb(void*, bool, bool, int);
 extern "C" void setSUlcide__9ftManagerFi(ftManager*, int);
-extern "C" unsigned char lbl_27_rodata_1E18[];
+extern "C" const unsigned char g_ftKindFlags[];
 class ControllerCall {
 public:
 virtual void slot0();
@@ -5519,7 +5519,7 @@ virtual void slot57(int);
 };
 extern "C" void onDeadEnd__7FighterFv(Fighter* self) {
     soModuleAccesser* accesser = self->m_moduleAccesser;
-    if ((lbl_27_rodata_1E18[self->getFtKind()] & 1) ||
+    if ((g_ftKindFlags[self->getFtKind()] & 1) ||
         accesser->m_enumerationStart->m_workManageModule->isFlag(0x12000008) == 1) {
         endFinal__7FighterFbbb(self, true, false, 0);
     }

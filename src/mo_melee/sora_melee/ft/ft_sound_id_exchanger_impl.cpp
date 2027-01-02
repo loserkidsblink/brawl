@@ -8,8 +8,8 @@
 #include <types.h>
 
 // HYPOTHESIS: per-kind voice sound groups, shared with ftDataProvider (fighter kind and Kirby copy kind).
-extern "C" const int lbl_27_rodata_1C60[];
-extern "C" const int lbl_27_rodata_1D3C[];
+extern "C" const int g_ftSoundGroupId[];
+extern "C" const int g_ftKirbySoundGroupId[];
 
 struct ftStepLandingSoundId {
     int step;
@@ -23,12 +23,12 @@ static const ftStepLandingSoundId s_stepLandingSoundIds[] = {
 };
 
 bool ftSoundIdExchangerImpl::isVoiceId(int sndID, soModuleAccesser* moduleAccesser) {
-    return sndSystem::isVoice(lbl_27_rodata_1C60[moduleAccesser->getStageObject().soGetSubKind()], sndID);
+    return sndSystem::isVoice(g_ftSoundGroupId[moduleAccesser->getStageObject().soGetSubKind()], sndID);
 }
 
 bool ftKirbySoundIdExchangerImpl::isVoiceId(int sndID, soModuleAccesser* moduleAccesser) {
     int copyKind = moduleAccesser->getWorkManageModule().getInt(0x10000048);
-    if (copyKind != -1 && sndSystem::isVoice(lbl_27_rodata_1D3C[copyKind], sndID) == true) {
+    if (copyKind != -1 && sndSystem::isVoice(g_ftKirbySoundGroupId[copyKind], sndID) == true) {
         return true;
     }
     return ftSoundIdExchangerImpl::isVoiceId(sndID, moduleAccesser);

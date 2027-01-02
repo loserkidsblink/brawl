@@ -96,6 +96,64 @@ static const int s_entryArticleId[55] = {
     -1, -1, -1, -1, -1, -1, 4,
 };
 
+#include <snd/snd_id.h>
+
+// Normal and Kirby-copy group IDs, indexed by fighter kind. A missing group is -1.
+extern const int g_ftSoundGroupId[55] = {
+    Snd_Group_Fighter_Mario, Snd_Group_Fighter_Donkey, Snd_Group_Fighter_Link,
+    Snd_Group_Fighter_Samus, Snd_Group_Fighter_Yoshi, Snd_Group_Fighter_Kirby,
+    Snd_Group_Fighter_Fox, Snd_Group_Fighter_Pikachu, Snd_Group_Fighter_Luigi,
+    Snd_Group_Fighter_Captain, Snd_Group_Fighter_Ness, Snd_Group_Fighter_Koopa,
+    Snd_Group_Fighter_Peach, Snd_Group_Fighter_Zelda, Snd_Group_Fighter_Zelda,
+    Snd_Group_Fighter_IceClimber, Snd_Group_Fighter_IceClimber, Snd_Group_Fighter_Marth,
+    Snd_Group_Fighter_GameWatch, Snd_Group_Fighter_Falco, Snd_Group_Fighter_Ganon,
+    Snd_Group_Fighter_Wario, Snd_Group_Fighter_MetaKnight, Snd_Group_Fighter_Pit,
+    Snd_Group_Fighter_Samus, Snd_Group_Fighter_Pikmin, Snd_Group_Fighter_Lucas,
+    Snd_Group_Fighter_Diddy, Snd_Group_Fighter_PokeTrainer, Snd_Group_Fighter_PokeLizardon,
+    Snd_Group_Fighter_PokeZenigame, Snd_Group_Fighter_PokeFushigisou, Snd_Group_Fighter_Dedede,
+    Snd_Group_Fighter_Lucario, Snd_Group_Fighter_Ike, Snd_Group_Fighter_Robot,
+    -1, Snd_Group_Fighter_Purin, -1,
+    -1, -1, Snd_Group_Fighter_ToonLink,
+    -1, -1, Snd_Group_Fighter_Wolf,
+    -1, Snd_Group_Fighter_Snake, Snd_Group_Fighter_Sonic,
+    -1, -1, Snd_Group_Fighter_Zako,
+    Snd_Group_Fighter_Zako, Snd_Group_Fighter_Zako, Snd_Group_Fighter_Zako,
+    Snd_Group_Fighter_Mario,
+};
+
+extern const int g_ftKirbySoundGroupId[55] = {
+    Snd_Group_Copy_Mario, Snd_Group_Copy_Donkey, Snd_Group_Copy_Link,
+    Snd_Group_Copy_SZeroSuit, Snd_Group_Copy_Yoshi, -1,
+    Snd_Group_Copy_Fox, Snd_Group_Copy_Pikachu, Snd_Group_Copy_Luigi,
+    Snd_Group_Copy_Captain, Snd_Group_Copy_Ness, Snd_Group_Copy_Koopa,
+    Snd_Group_Copy_Peach, Snd_Group_Copy_Sheik, Snd_Group_Copy_Sheik,
+    Snd_Group_Copy_IceClimber, Snd_Group_Copy_IceClimber, Snd_Group_Copy_Marth,
+    Snd_Group_Copy_GameWatch, Snd_Group_Copy_Falco, Snd_Group_Copy_Ganon,
+    Snd_Group_Copy_WarioMan, Snd_Group_Copy_MetaKnight, Snd_Group_Copy_Pit,
+    Snd_Group_Copy_SZeroSuit, Snd_Group_Copy_Pikmin, Snd_Group_Copy_Lucas,
+    Snd_Group_Copy_Diddy, -1, Snd_Group_Copy_3Set,
+    Snd_Group_Copy_3Set, Snd_Group_Copy_3Set, Snd_Group_Copy_Dedede,
+    Snd_Group_Copy_Lucario, Snd_Group_Copy_Ike, Snd_Group_Copy_Robot,
+    -1, Snd_Group_Copy_Purin, -1,
+    -1, -1, Snd_Group_Copy_ToonLink,
+    -1, -1, Snd_Group_Copy_Wolf,
+    -1, Snd_Group_Copy_Snake, Snd_Group_Copy_Sonic,
+    -1, -1, -1,
+    -1, -1, -1,
+    Snd_Group_Copy_Mario,
+};
+
+// Fighter flags. ftDataProvider checks 0x02 for the Final Smash file and 0x10 for MotionEtc.
+extern const u8 g_ftKindFlags[55] = {
+    0x16, 0x13, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17,
+    0x12, 0x17, 0x17, 0x07, 0x13, 0x17, 0x17, 0x1E,
+    0x1C, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x16,
+    0x17, 0x1F, 0x17, 0x17, 0x17, 0x15, 0x15, 0x15,
+    0x13, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17,
+    0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17,
+    0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x17,
+};
+
 ftInfo g_ftInfo;
 
 // HYPOTHESIS: the sinit copies a (zero) word that sits right after g_ftInfo in .bss into

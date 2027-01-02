@@ -40589,6 +40589,9 @@ CC008000:WGPIPE
 27,4,19CC:s_motionNum
 27,4,1AA8:s_statusNum
 27,4,1B84:s_entryArticleId
+27,4,1C60:g_ftSoundGroupId
+27,4,1D3C:g_ftKirbySoundGroupId
+27,4,1E18:g_ftKindFlags
 27,4,2018:s_walkTable
 27,4,22A0:g_barrelShootWorkValue
 27,4,22F0:s_groundCorrectHeight__32ftStatusUniqProcessGimmickLadder

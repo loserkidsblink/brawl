@@ -23,8 +23,8 @@ extern "C" {
     // ftSlotManager::onLoaded (the map name); defined in ft_slot.cpp under this stand-in name.
     void fn_27_1220DC(ftSlotManager* slotManager, int index, int p3, int resourceType, int kind, u32 p5, u32 resourceId);
 
-    extern const int lbl_27_rodata_1C60[];
-    extern const int lbl_27_rodata_1D3C[];
+    extern const int g_ftSoundGroupId[];
+    extern const int g_ftKirbySoundGroupId[];
 } // extern "C"
 
 extern int g_ftItemEnabled;
@@ -348,7 +348,7 @@ static inline ftDataProvider::ftDataTaskResource* getFreeTask(utList& list) {
     return static_cast<ftDataProvider::ftDataTaskResource*>(list.getNode(0U));
 }
 
-extern const u8 lbl_27_rodata_1E18[]; // flags of each fighter kind; bit 1 = has a final smash file, bit 4 = has a MotionEtc file
+extern const u8 g_ftKindFlags[]; // flags of each fighter kind; bit 1 = has a final smash file, bit 4 = has a MotionEtc file
 
 bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, srHeapType heap, srHeapType subHeap, bool p8) {
     ftDataTaskResource* newTask;
@@ -415,7 +415,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
     }
     case Resource_PokeTrainerSound:
     case Resource_Sound: {
-        if (lbl_27_rodata_1C60[kind] == SoundGroup_None) {
+        if (g_ftSoundGroupId[kind] == SoundGroup_None) {
             return false;
         }
         ftDataTaskResource* task = searchTaskAnyModel(kind, resourceType, p5);
@@ -430,7 +430,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
             if (soundKind == Fighter_PokeTrainer) {
                 heapLevel = 7;
             }
-            int handle = g_sndSystem->loadSoundGroup(static_cast<SndGroupID>(lbl_27_rodata_1C60[soundKind]), heapLevel, true);
+            int handle = g_sndSystem->loadSoundGroup(static_cast<SndGroupID>(g_ftSoundGroupId[soundKind]), heapLevel, true);
             OSReport("load fighter sound kind:%d ret:%x\n", soundKind, handle);
             ftDataTaskResource* freeTask = getFreeTask(m_freeTaskList);
             freeTask->init(NULL, kind, 0xFF, resourceType, 0xFF, 0xFF, p8, heap, 3, handle, false);
@@ -493,7 +493,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
         break;
     }
     case Resource_Motion: {
-        if (lbl_27_rodata_1E18[kind] & 0x10) {
+        if (g_ftKindFlags[kind] & 0x10) {
             return false;
         }
         newTask = getFreeTask(m_freeTaskList);
@@ -509,7 +509,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
         break;
     }
     case Resource_Etc: {
-        if (lbl_27_rodata_1E18[kind] & 0x10) {
+        if (g_ftKindFlags[kind] & 0x10) {
             return false;
         }
         newTask = getFreeTask(m_freeTaskList);
@@ -521,7 +521,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
         break;
     }
     case Resource_MotionEtc: {
-        if (!(lbl_27_rodata_1E18[kind] & 0x10)) {
+        if (!(g_ftKindFlags[kind] & 0x10)) {
             return false;
         }
         newTask = getFreeTask(m_freeTaskList);
@@ -533,7 +533,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
         break;
     }
     case Resource_Final: {
-        if (!(lbl_27_rodata_1E18[kind] & 2)) {
+        if (!(g_ftKindFlags[kind] & 2)) {
             return false;
         }
         newTask = getFreeTask(m_freeTaskList);
@@ -658,7 +658,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
         break;
     }
     case Resource_KirbySound: {
-        if (lbl_27_rodata_1D3C[kind] == SoundGroup_None) {
+        if (g_ftKirbySoundGroupId[kind] == SoundGroup_None) {
             return false;
         }
         ftDataTaskResource* task = searchTaskAnyModel(kind, resourceType, p5);
@@ -681,7 +681,7 @@ bool ftDataProvider::req(ftKind kind, int p2, int p3, int resourceType, u8 p5, s
             case Fighter_SZeroSuit:
                 return false;
             }
-            int handle = g_sndSystem->loadSoundGroup(static_cast<SndGroupID>(lbl_27_rodata_1D3C[kind]), 3, true);
+            int handle = g_sndSystem->loadSoundGroup(static_cast<SndGroupID>(g_ftKirbySoundGroupId[kind]), 3, true);
             OSReport("load kirby copy sound kind:%d ret:%x\n", kind, handle);
             ftDataTaskResource* freeTask = getFreeTask(m_freeTaskList);
             freeTask->init(NULL, kind, 0xFF, Resource_KirbySound, 0xFF, 0xFF, false, heap, 3, handle, false);
@@ -699,7 +699,7 @@ gfModuleManager* gfModuleManager::getInstance() {
 }
 
 int ftInfo::getSoundGroupId(int kind) {
-    return lbl_27_rodata_1C60[kind];
+    return g_ftSoundGroupId[kind];
 }
 
 extern ftInfo g_ftInfo;
@@ -709,7 +709,7 @@ ftInfo* ftInfo::getInstance() {
 }
 
 int ftInfo::getKirbySoundGroupId(int kind) {
-    return lbl_27_rodata_1D3C[kind];
+    return g_ftKirbySoundGroupId[kind];
 }
 
 bool ftDataProvider::isFinish(ftKind kind, int p2, int p3, int resourceType, u32 p5, u32 checkSound) {
@@ -740,17 +740,17 @@ bool ftDataProvider::isFinish(ftKind kind, int p2, int p3, int resourceType, u32
     }
     case 3:
         if (checkSound == 1) {
-            return g_sndSystem->isFinishLoad1(lbl_27_rodata_1C60[kind]);
+            return g_sndSystem->isFinishLoad1(g_ftSoundGroupId[kind]);
         }
         return true;
     case 2:
         if (checkSound == 1) {
-            return g_sndSystem->isFinishLoad1(lbl_27_rodata_1C60[0x1C]);
+            return g_sndSystem->isFinishLoad1(g_ftSoundGroupId[0x1C]);
         }
         return true;
     case 9:
         if (checkSound == 1) {
-            return g_sndSystem->isFinishLoad1(lbl_27_rodata_1D3C[kind]);
+            return g_sndSystem->isFinishLoad1(g_ftKirbySoundGroupId[kind]);
         }
         return true;
     case 4:
