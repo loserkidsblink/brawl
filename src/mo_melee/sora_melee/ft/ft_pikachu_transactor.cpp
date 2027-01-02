@@ -1,4 +1,15 @@
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_PIKACHU_THUNDER_JOLT2_UNIT
+#define WN_ZELDA_LIGHTING_BOW_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
+#define SO_ARTICLE_EVENT_OBSERVER_FULL
+#define SO_COLLISION_GROUP_ALIGNED
 #define FT_PIKACHU_TRANSACTOR_COPY_ABILITY_BASE
+#include <wn/wn_module_accesser_builder.h>
 #include <StaticAssert.h>
 #include <ft/ft_entry.h>
 #include <ft/ft_resource_id_accesser_impl.h>
@@ -7,14 +18,7 @@
 #include <so/so_module_accesser.h>
 #include <so/team/so_team.h>
 #include <wn/pikachu/wn_pikachu_thunder_jolt2.h>
-
-// The jolt article (wn/pikachu/wn_pikachu_thunder_jolt.h needs the weapon builder chain): the members this unit uses.
-class wnPikachuThunderJolt : public Weapon {
-public:
-    // HYPOTHESIS: argument types; kind is 3, or 0xe for Kirby's copy.
-    void activate(int founderTaskId, u32 resourceId, const Vec3f& pos, int team, int kind, float lr);
-    static bool activeArticle(wnPikachuThunderJolt2* jolt2, soModuleAccesser* acc);
-};
+#include <wn/pikachu/wn_pikachu_thunder_jolt.h>
 
 ftPikachuTransactor::ftPikachuTransactor() { }
 ftPikachuTransactor::~ftPikachuTransactor() { }

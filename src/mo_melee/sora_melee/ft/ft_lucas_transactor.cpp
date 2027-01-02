@@ -1,9 +1,17 @@
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_LUCAS_PKFLASH_UNIT
+#define WN_ZELDA_LIGHTING_BOW_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
+#include <wn/wn_module_accesser_builder.h>
 #include <StaticAssert.h>
 #include <ft/ft_entry.h>
 #include <ft/lucas/ft_lucas_transactor.h>
 #include <so/so_module_accesser.h>
 #include <so/team/so_team.h>
-#include <so/team/so_team_module_impl.h>
 #include <wn/lucas/wn_lucas_pkflash.h>
 
 ftLucasTransactor::ftLucasTransactor() { }

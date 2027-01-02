@@ -1,3 +1,15 @@
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_PEACH_KINOPIO_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
+#define WN_KINETIC_GENERIC_BUILDER
+#define FT_POOL_ROOT_NONPOLYMORPHIC
+#define SO_ARTICLE_EVENT_OBSERVER_FULL
+#define SO_COLLISION_GROUP_ALIGNED
+#include <wn/wn_module_accesser_builder.h>
 #include <ft/peach/ft_peach_transactor.h>
 #include <ft/ft_entry.h>
 #include <ft/ft_resource_id_accesser_impl.h>

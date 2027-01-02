@@ -11982,7 +11982,7 @@ mo_melee/sora_melee/ft/ft_donkey_status_uniq_process_special_nattack.cpp:
 
 mo_melee/sora_melee/ft/ft_link_transactor.cpp:
 	.text       start:0x002DE758 end:0x002DEC5C
-	.data       start:0x0007C498 end:0x0007C4E8
+	.data       start:0x0007C1C8 end:0x0007C510
 
 mo_melee/sora_melee/ft/ft_link_status_uniq_process_special_bow.cpp:
 	.text       start:0x002DEC5C end:0x002DF024
@@ -12281,7 +12281,7 @@ mo_melee/sora_melee/wn/wn_fox_blaster_bullet.cpp:
 mo_melee/sora_melee/ft/ft_pikachu_transactor.cpp:
 	.text       start:0x003244C4 end:0x00324808
 	.rodata     start:0x00007580 end:0x00007588
-	.data       start:0x00086CD8 end:0x00086D50
+	.data       start:0x000869D8 end:0x00086D50
 
 mo_melee/sora_melee/ft/ft_pikachu_status_uniq_process_thunder_jolt.cpp:
 	.text       start:0x00324808 end:0x00324900
@@ -12386,7 +12386,7 @@ mo_melee/sora_melee/wn/wn_koopa_breath.cpp:
 mo_melee/sora_melee/ft/ft_peach_transactor.cpp:
 	.text       start:0x003312B0 end:0x003317DC
 	.rodata     start:0x00007698 end:0x000076A8
-	.data       start:0x000891F0 end:0x00089268
+	.data       start:0x00089080 end:0x00089268
 
 mo_melee/sora_melee/ft/ft_peach_kinetic_transactor.cpp:
 	.text       start:0x003317DC end:0x00332B74
@@ -12547,7 +12547,7 @@ mo_melee/sora_melee/ft/ft_marth_status_uniq_process_special_n_end.cpp:
 mo_melee/sora_melee/ft/ft_gamewatch_transactor.cpp:
 	.text       start:0x0034E3B8 end:0x0034E94C
 	.rodata     start:0x00007910 end:0x00007930
-	.data       start:0x0008DAC0 end:0x0008DB40
+	.data       start:0x0008D948 end:0x0008DB40
 
 mo_melee/sora_melee/wn/wn_game_watch_sausage.cpp:
 	.text       start:0x0034E94C end:0x0035204C
@@ -12684,7 +12684,7 @@ mo_melee/sora_melee/ft/ft_pikmin_transactor.cpp:
 mo_melee/sora_melee/ft/ft_lucas_transactor.cpp:
 	.text       start:0x00361264 end:0x003615F8
 	.rodata     start:0x00007A88 end:0x00007A90
-	.data       start:0x00090878 end:0x000908F0
+	.data       start:0x00090708 end:0x000908F0
 
 mo_melee/sora_melee/ft/ft_lucas_kinetic_transactor.cpp:
 	.text       start:0x003615F8 end:0x00361E78
@@ -12758,7 +12758,7 @@ mo_melee/sora_melee/ft/ft_pokemon_stamina_module.cpp:
 mo_melee/sora_melee/ft/ft_poke_lizardon_transactor.cpp:
 	.text       start:0x00368C08 end:0x00369390
 	.rodata     start:0x00007B28 end:0x00007B38
-	.data       start:0x00092100 end:0x00092180
+	.data       start:0x00091F80 end:0x00092180
 
 mo_melee/sora_melee/ft/ft_poke_lizardon_status_uniq_process_breath.cpp:
 	.text       start:0x00369390 end:0x00369AF0
@@ -12777,7 +12777,7 @@ mo_melee/sora_melee/wn/wn_poke_lizardon_breath.cpp:
 mo_melee/sora_melee/ft/ft_poke_fushigisou_transactor.cpp:
 	.text       start:0x0036DF54 end:0x0036E2F8
 	.rodata     start:0x00007B88 end:0x00007B8C
-	.data       start:0x00092920 end:0x000929A0
+	.data       start:0x000927A0 end:0x000929A0
 
 mo_melee/sora_melee/wn/wn_poke_fushigisou_seed.cpp:
 	.text       start:0x0036E2F8 end:0x003725C8
@@ -12882,7 +12882,7 @@ mo_melee/sora_melee/wn/wn_poke_trainer_final.cpp:
 mo_melee/sora_melee/ft/ft_dedede_transactor.cpp:
 	.text       start:0x00395984 end:0x003960B0
 	.rodata     start:0x00007D80 end:0x00007D88
-	.data       start:0x0009AC70 end:0x0009ACE8
+	.data       start:0x0009AAF8 end:0x0009ACE8
 
 mo_melee/sora_melee/ft/ft_dedede_status_uniq_process_special_n.cpp:
 	.text       start:0x003960B0 end:0x003965C8
@@ -13016,7 +13016,7 @@ mo_melee/sora_melee/wn/wn_robot_beam_status_uniq_process.cpp:
 
 mo_melee/sora_melee/ft/ft_toon_link_transactor.cpp:
 	.text       start:0x003A59F0 end:0x003A5EF4
-	.data       start:0x0009D440 end:0x0009D490
+	.data       start:0x0009D158 end:0x0009D4C0
 
 mo_melee/sora_melee/ft/ft_toon_link_status_uniq_process_special_bow.cpp:
 	.text       start:0x003A5EF4 end:0x003A62BC

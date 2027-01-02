@@ -1,8 +1,17 @@
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_POKE_LIZARDON_BREATH_BUILD
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
+#include <wn/wn_module_accesser_builder.h>
 #include <StaticAssert.h>
 #include <ft/ft_common_data_accesser.h>
 #include <ft/ft_entry.h>
 #include <ft/kirby/ft_kirby_copy_ability_id_converter.h>
 #include <ft/poke/ft_poke_lizardon_transactor.h>
+#include <wn/poke/wn_poke_lizardon_breath.h>
 #include <mt/mt_prng.h>
 #include <nw4r/math/math_arithmetic.h>
 #include <so/so_module_accesser.h>
@@ -10,14 +19,6 @@
 #include <so/status/so_status_module_impl.h>
 #include <so/stop/so_stop_module_impl.h>
 #include <so/team/so_team.h>
-#include <wn/wn_weapon_builder.h>
-
-// The breath article (its header needs the weapon builder chain): the members this unit uses.
-class wnPokeLizardonBreath : public Weapon {
-public:
-    void activate(int founderTaskId, int team, const Vec3f& position, int kind, float lr, float speed, float scale,
-                  float speedMul, float angle);
-};
 
 // HYPOTHESIS: inline clamp helper (fsel based), as in the Bowser breath status.
 static inline float clampf(float value, float lo, float hi) {

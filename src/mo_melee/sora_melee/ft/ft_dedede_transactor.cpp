@@ -1,4 +1,13 @@
-#define WN_DEDEDE_STARMISSILE_ACTIVATE_ONLY
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_DEDEDE_STARMISSILE_UNIT
+#define WN_ZELDA_LIGHTING_BOW_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
+#include <ft/ft_event_unit_instance.h>
+#include <wn/wn_module_accesser_builder.h>
 #include <StaticAssert.h>
 #include <ft/dedede/ft_dedede_transactor.h>
 #include <ft/ft_common_data_accesser.h>

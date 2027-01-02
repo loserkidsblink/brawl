@@ -1,4 +1,13 @@
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_ZELDA_LIGHTING_BOW_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
 #define FT_KIRBY_ARTICLE_POOLS // ftData::unk64, the pool of Kirby's simple-article data
+#include <wn/wn_module_accesser_builder.h>
+#include <wn/zelda/wn_zelda_lighting_bow.h>
 #include <StaticAssert.h>
 #include <ft/fighter.h>
 #include <ft/ft_common_data_accesser.h>
@@ -57,10 +66,10 @@ bool ftGameWatchTransactor::activeArticle(wnGameWatchSausage* weapon, soModuleAc
     Fighter& fighter = dynamic_cast<Fighter&>(acc->getStageObject());
     int last = acc->getWorkManageModule().getInt(0x10000040);
     int secondLast = acc->getWorkManageModule().getInt(0x10000041);
-    int* candidates = (int*)__alloca(weapon->m_param->m_speedNum * sizeof(int));
+    int* candidates = (int*)__alloca(weapon->getParam()->m_speedNum * sizeof(int));
     int i;
     int num = 0;
-    for (i = 0; i < weapon->m_param->m_speedNum; i++) {
+    for (i = 0; i < weapon->getParam()->m_speedNum; i++) {
         if (i != last && i != secondLast) {
             candidates[num++] = i;
         }

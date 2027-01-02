@@ -1,6 +1,16 @@
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_TOON_LINK_BOW_FULL_BUILDER
+#define WN_TOON_LINK_BOW_ARROW_FULL_BUILDER
+#define WN_ZELDA_LIGHTING_BOW_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
 // Use the native Fighter observer override before transitive Fighter includes;
 // this preserves the verified primary vtable slot of getOwner.
 #define FT_MODULE_BUILDER
+#include <wn/wn_module_accesser_builder.h>
+#include <wn/zelda/wn_zelda_lighting_bow.h>
 #include <ft/ft_owner.h>
 #include <ft/fighter.h>
 #include <StaticAssert.h>

@@ -1,17 +1,23 @@
+#define WN_ANIM_CMD_UNIQ_STACK_OF_UNIT0
+#define SO_OTHER_ANIM_CTOR
+#define SO_EVENT_OBSERVER_MANAGE_S16
+// Use the article definitions so dynamic_cast emits the full weapon and builder RTTI.
+#define FT_MODULE_BUILDER
+#define WN_MARIO_FIREBALL_UNIT
+#define WN_POKE_FUSHIGISOU_SEED_UNIT
+#define WN_ZELDA_LIGHTING_BOW_UNIT
+#define WN_WEAPON_BUILDER
+#define WN_ARTICLE_NATIVE_BUILDERS
+#define WN_STATUS_NO_TAIL
+#define SO_INSTANCE_MANAGER_SIMPLE_NATIVE
+#define FT_POOL_ROOT_NONPOLYMORPHIC
+#include <wn/wn_module_accesser_builder.h>
 #include <StaticAssert.h>
 #include <ft/ft_entry.h>
 #include <ft/poke/ft_poke_fushigisou_transactor.h>
+#include <wn/poke/wn_poke_fushigisou_seed.h>
 #include <so/so_module_accesser.h>
 #include <so/team/so_team.h>
-#include <so/team/so_team_module_impl.h>
-#include <wn/wn_weapon_builder.h>
-
-// The seed article (wn/poke/wn_poke_fushigisou_seed.h needs the weapon builder chain): the members this unit uses.
-class wnPokeFushigisouSeed : public Weapon {
-public:
-    // HYPOTHESIS: argument meanings.
-    void activate(int founderTaskId, int team, const Vec3f* pos, int unk, bool kind, float lr, float speed);
-};
 
 ftPokeFushigisouTransactor::ftPokeFushigisouTransactor() { }
 ftPokeFushigisouTransactor::~ftPokeFushigisouTransactor() { }
