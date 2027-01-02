@@ -6401,7 +6401,13 @@ config.libs = [
             Object(Matching, "mo_melee/sora_melee/so/so_template_weak_196664.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/so_work_manage_module_impl.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/so_slope_module_impl.cpp"),
-            Object(NonMatching, "mo_melee/sora_melee/ft/ft_manager.cpp"),
+            # The lifecycle code emits observer methods after the manager operations.
+            # Both original text ranges still use the same source for comparison.
+            Object(NonMatching, "mo_melee/sora_melee/ft/ft_manager_lifecycle.cpp"),
+            Object(Matching, "mo_melee/sora_melee/ft/ft_manager.cpp"),
+            Object(Matching, "mo_melee/sora_melee/ft/ft_manager_messages.cpp"),
+            Object(NonMatching, "mo_melee/sora_melee/ft/observers/ft_manager_lifecycle.cpp",
+                   source="mo_melee/sora_melee/ft/ft_manager_lifecycle.cpp"),
             Object(Matching, "mo_melee/sora_melee/ft/ft_manager_thunks_10F4A0.cpp"),
             Object(Matching, "mo_melee/sora_melee/ft/ft_manager_part2.cpp"),
             Object(Matching, "mo_melee/sora_melee/cl/cl_collision.cpp"),

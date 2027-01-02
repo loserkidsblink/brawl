@@ -894,6 +894,9 @@ mo_melee/sora_melee/so/so_cut_in_manager.cpp:
 	.data       start:0x00018658 end:0x00018830
 	.bss        start:0x00002CC8 end:0x00002CD0
 
+mo_melee/sora_melee/ft/ft_manager_messages.cpp:
+	.data       start:0x00026100 end:0x000261B0
+
 mo_melee/sora_melee/so/so_array_vector_destructor_u32_8.cpp:
 	.text       start:0x000C6EF4 end:0x000C6F34
 
@@ -1711,7 +1714,7 @@ mo_melee/sora_melee/so/so_array_vector_accessors_soDamage_1_part1.cpp:
 
 mo_melee/sora_melee/so/so_damage_ctor_D3188.cpp:
 	.text       start:0x000D3188 end:0x000D31AC
-	.rodata     start:0x00000F00 end:0x00000F04
+	.rodata     start:0x00000F00 end:0x00000F08
 
 mo_melee/sora_melee/so/so_vtable_ct_vec_f_5_D31AC.cpp:
 	.text       start:0x000D31AC end:0x000D320C
@@ -4197,8 +4200,15 @@ mo_melee/sora_melee/so/so_array_base_soArrayVectorAbstract_P10wnemSimple_10814C.
 mo_melee/sora_melee/so/so_array_vector_thunks_P9soArticle_10.cpp:
 	.text       start:0x00108154 end:0x0010817C
 
+mo_melee/sora_melee/ft/ft_manager_lifecycle.cpp:
+	.text       start:0x0010817C end:0x001090EC
+
 mo_melee/sora_melee/ft/ft_manager.cpp:
-	.text       start:0x0010817C end:0x0010DE6C
+	.text       start:0x001090EC end:0x0010DB70
+	.rodata     start:0x00000F08 end:0x00000F18
+
+mo_melee/sora_melee/ft/observers/ft_manager_lifecycle.cpp:
+	.text       start:0x0010DB70 end:0x0010DE6C
 
 mo_melee/sora_melee/so/so_event_unit_work_area_ftOutsideEventObserver_8_10DE6C.cpp:
 	.text       start:0x0010DE6C end:0x0010DF28

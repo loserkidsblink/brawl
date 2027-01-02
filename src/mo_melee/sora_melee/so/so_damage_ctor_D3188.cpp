@@ -13,3 +13,5 @@ soDamage::soDamage() {
 }
 
 extern "C" const float lbl_27_rodata_F00 = 1.0f;
+// The following zero initializes vector elements in the same array units.
+extern "C" const float lbl_27_rodata_F04 = 0.0f;

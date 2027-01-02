@@ -1,15 +1,7 @@
 // ftManager: the fighter manager. It owns the fighter entries (ftEntryManager) and resource slots (ftSlotManager) and
 // is the single entry point the rest of the game uses to start, query and affect fighters.
-// MATCH-ONLY: keeps the original local order of the checks in soEventObserver::addObserverSub (see so_event_presenter.h).
+// The presenter uses the local-store constructor for this run of methods.
 #define SO_EVENT_OBSERVER_CHECK_ORDER
-// MATCH-ONLY: the simple instance manager of the event module owns the fixed view of its array (see so_instance_manager.h).
-#define SO_INSTANCE_MANAGER_SIMPLE_IS_CONTAIN
-// MATCH-ONLY: the two observer bases register through the nested checks without named locals (see so_event_presenter.h).
-#define SO_EVENT_OBSERVER_MANAGE_S16
-#ifndef FT_MANAGER_THUNKS
-// BYTES: the vtables of the observer template come last in .data.
-#define SO_EVENT_OBSERVER_CTOR_DTOR_OUT_OF_CLASS
-#endif
 #include <ai/ai_mgr.h>
 #include <ft/ft_manager.h>
 #include <ft/ft_common_data_accesser.h>
@@ -29,8 +21,6 @@
 #include <so/so_external_value_accesser.h>
 #include <sr/sr_common.h>
 
-template <class T, class U> soInstanceManagerSimpleEntity<T, U>::~soInstanceManagerSimpleEntity() { }
-#ifndef FT_MANAGER_THUNKS
 // HYPOTHESIS: the structure behind ftManager::m_dataProvider; only the flag read by isUseCompressedMode is known.
 // Evaluated at each use: the entry manager pointer is reloaded after every call in a loop.
 static inline soArray<ftEntry*>& getEntries(const ftManager* manager) {
@@ -48,11 +38,6 @@ extern u8 g_ftPokemonStaminaSystem;
 
 // HYPOTHESIS: set while items are enabled in the match.
 extern int g_ftItemEnabled;
-
-// MATCH-ONLY: the manage id of the dispose instance manager's event module (an soEventManageModuleImpl at +0x60)
-static inline s16 getDisposeInstanceManageId() {
-    return reinterpret_cast<soEventManageModuleImpl*>(reinterpret_cast<u8*>(g_soDisposeInstanceManager) + 0x60)->getManageId();
-}
 
 static inline bool isTeamBattle(const ftManager* manager) {
     return manager->m_isTeams;
@@ -91,57 +76,9 @@ static inline void ftSetPos(Vec3f* out, float x, float y, float z) {
     out->m_z = z;
 }
 
-// The report of removeEntry; it is the first text of the unit.
-char lbl_27_data_26100[] = "ftManager::removeEntry : EntryId:%08x \n";
-
-void ftManager::create() {
-    g_ftManager = new (Heaps::System) ftManager(g_ftSystem.unk0, g_ftSystem.unk4);
-    ftAudienceManager::initialize();
-    aiMgr::create(0);
-}
-
-ftManager::ftManager(u32 commonResourceA, u32 commonResourceB) :
-    gfTask("ftManager", Category_None, 0, 0, true), m_mode(0), m_paramPattern(0), m_gameRule(0), unk6b(0),
-    unk6c_80(false), m_isGameStarted(false), m_isGameSet(false), unk6c_10(false),
-    m_isStamina(0),
-    m_isTeams(false), m_isTeamAttack(false), m_isDiscretionFinal(false), unk6e_10(true), m_noOnePatternOffsett(true),
-    unk6e_04(false), m_noDeadUp(false), m_isHomerun(false),
-    unk6f_80(false), unk6f_40(false), m_isWaitingDraw(false), unk6f_10(true),
-    m_finalStatus(-1), m_finalEntryId(-1), m_noDiscretionFinalCount(0), unk7c(false),
-    unk80(0), unk84(0), unk88(0),
-    m_eventManageEntity(), m_eventManageModule(&m_eventManageEntity),
-    m_eventUnit(m_eventManageModule.getManageId(), 0) {
-    soDisposeInstanceEventObserver::addObserver(getDisposeInstanceManageId(), -1);
-    ftOutsideEventObserver::addObserver(m_eventManageModule.getManageId(), -1);
-    soArchiveDb::create(0, 0x60);
-    m_dataProvider = new (Heaps::System) ftDataProvider;
-    m_slotManager = new (Heaps::System) ftSlotManager(9);
-    m_entryManager = new (Heaps::System) ftEntryManager(9);
-    m_dataProvider->reqCommon(commonResourceA, commonResourceB, 2);
-}
-
-void soDisposeInstanceEventObserver::addObserver(short param1, s8 param2) {
-    addObserverSubS16(param1, *this, param2);
-}
-
-void ftOutsideEventObserver::addObserver(short param1, s8 param2) {
-    addObserverSubS16(param1, *this, param2);
-}
-
-#else
-// BYTES: the key virtual emits this unit's adjustor thunks. Its body is owned by the main unit.
-__declspec(weak)
-#endif
-ftManager::~ftManager() {
-    delete m_entryManager;
-    m_entryManager = nullptr;
-    delete m_slotManager;
-    m_slotManager = nullptr;
-    delete m_dataProvider;
-    m_dataProvider = nullptr;
-}
-
-#ifndef FT_MANAGER_THUNKS
+extern char lbl_27_data_26100[];
+extern char lbl_27_data_26134[];
+extern char lbl_27_data_26168[];
 
 // Resets the manager to its default (versus) state.
 void ftManager::setDefault() {
@@ -386,12 +323,12 @@ int fn_27_109760(char* self, char* a) {
         if (lbl_27_rodata_12E8[sp[*(unsigned char*)(a + 0x22)]]) fl |= 0x4000;
     }
     int s = fn_27_12131C(g_ftSlotManager, *(int*)(a + 8), *(unsigned char*)(a + 0x20), *(unsigned char*)(a + 0x22), fl, *(int*)(a + 0x18), (f == 0) ? 0 : 4);
-    if (s == -1) OSReport("#ftManager not available slot found playerNo:%d \n", *(int*)(a + 4));
+    if (s == -1) OSReport(lbl_27_data_26134, *(int*)(a + 4));
     char* sl = (char*)g_ftSlotManager->slots + s * 0x4d4;
     sl[0x159]++;
     init__7ftEntryFUcPC6ftKindPC12ftEntryParamiQ25Heaps8HeapType(ent, r, sp, a, s, *(int*)(sl + 0x164), sl);
     int t2 = *(int*)(a + 8);
-    OSReport("#ftManager entry : EntryId[%.6x] ChrKind[%d:%s] Color[%d] SlotNo[%d] \n", id, t2, getChKindNameString__Fi(t2), *(unsigned char*)(a + 0x20), s);
+    OSReport(lbl_27_data_26168, id, t2, getChKindNameString__Fi(t2), *(unsigned char*)(a + 0x20), s);
     return id;
 }
 }
@@ -1500,12 +1437,3 @@ void ftManager::notifyDrawDone() {
 namespace jj_10DB6C {
 extern "C" void fn_27_10DB6C(void) {}
 }
-
-// BYTES: inline, which puts it with the other observer functions behind the code of the unit.
-// The first argument is ignored: the log observer always registers with the static log event manager.
-inline void soLogEventObserver::addObserver(short, s8 param2) {
-    s16 manageId = g_soLogEventManager.m_module.getManageId();
-    addObserverSub(manageId, this, param2);
-}
-
-#endif
