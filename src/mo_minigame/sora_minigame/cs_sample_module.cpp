@@ -352,21 +352,22 @@ struct csElementEntry {
     int m_group;
 };
 
-class csModuleInterface {
+class csModule {
 public:
-    virtual ~csModuleInterface() { }
-};
-
-class csModule : public csModuleInterface {
-public:
-    hkArray<csElementEntry> m_elements; // 0x04
-    csWorld* m_world;                   // 0x10
-
     csModule();
     virtual ~csModule();
     virtual void initLoadParam();
     virtual void removeWork();
+
+    csElement* getElement(const int& index);
+    bool entryElement(csElement* element, const int& group);
+    bool removeElement(csElement* element);
+
+    hkArray<csElementEntry> m_elements; // 0x04
+    csWorld* m_world;                   // 0x10
 };
+
+static_assert(offsetof(csModule, m_world) == 0x10, "csModule layout");
 
 struct csCoinParam {
     s32 m_00;
@@ -501,7 +502,7 @@ csSampleModule::csSampleModule() {
     camera->unkFA.m_mask |= 2;
     camera->unkCC = 233.0f;
     camera->unkFA.m_mask |= 0x80;
-    Vec2f rotate(-0.925f, 0.0f);
+    Vec2f rotate(-0.9250245f, 0.0f);
     camera->m_rot.m_x = rotate.m_x;
     camera->m_rot.m_y = rotate.m_y;
     camera->m_roll = 0.0f;
