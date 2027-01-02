@@ -19,6 +19,7 @@
 
 extern nw4r::ut::LinkList<cmSubject, 0> lbl_8049DEDC;
 extern "C" cmQuake* fn_8009D2DC();
+extern const float lbl_805A1E34; // 0.5f shared with cm_subject.cpp
 
 // HYPOTHESIS: the range used without a subject is one writable table: the original has it once at .data 0x0 (-10, 10, 10, -10), read by
 // setTargetType and update.
@@ -207,8 +208,12 @@ static inline Vec3f getSubjectPos(cmSubject* subject) {
     return Vec3f(0.0f, 0.0f, 0.0f);
 }
 
+// MATCH-ONLY: the camera callers inline this routine, but its out-of-line body places the half-way
+// threshold and minimum length before the projection constants. The linker discards the unused copy.
 // The point of the fighter the result camera looks at and its distance to the nearer end of the body.
-static inline bool getResultTarget(int playerNo, cmSubject** outSubject, Vec3f* target, float* distance) {
+#pragma push
+#pragma inline_max_auto_size(2000)
+bool getResultTarget(int playerNo, cmSubject** outSubject, Vec3f* target, float* distance) {
     cmSubject* subject = cmDemoController::getFighterSubject(playerNo);
     *outSubject = subject;
     if (subject == NULL || !subject->m_isLoupeTarget) {
@@ -229,6 +234,7 @@ static inline bool getResultTarget(int playerNo, cmSubject** outSubject, Vec3f* 
     }
     return true;
 }
+#pragma pop
 
 // Brings an angle back into the range from -PI to PI.
 static inline float normalizeAngle(float angle) {
@@ -299,7 +305,7 @@ static inline Rect2D getSubjectRange(cmSubject* subject) {
 static inline void followSubject(cmDemoController* demo, cmSubject* subject, float deltaFrame) {
     if (subject != NULL) {
         Rect2D range = getSubjectRange(subject);
-        float step = 0.5f * deltaFrame;
+        float step = lbl_805A1E34 * deltaFrame;
         approachRange(&demo->m_framedRange, range, step);
         if (subject->m_isLoupeTarget) {
             Vec3f pos;
@@ -352,6 +358,28 @@ void cmDemoController::calcCameraPos(Vec3f* eye, Vec3f* at, const Rect2D* screen
     eye->m_x = at->m_x + shiftX;
     eye->m_y = at->m_y - shiftY;
     eye->m_z = at->m_z + distance;
+}
+
+static inline Vec2f cmQuakeShake(cmQuake* quake) {
+    Vec2f shake(quake->unk0 * quake->unk8, quake->unk4 * quake->unk8);
+    return shake;
+}
+
+static inline Vec2f cmQuakeScaled(const Vec2f& v) {
+    Vec2f out = v;
+    return out;
+}
+
+Vec3f cmDemoController::calcQuakeOffset(float fov, float widthScale, float distance, float strength) {
+    cmQuake* quake = fn_8009D2DC();
+    if ((static_cast<s32>(quake->unk10) >> 24) == 0) {
+        return Vec3f(0.0f, 0.0f, 0.0f);
+    }
+    Vec2f shake = cmQuakeShake(quake);
+    float t = distance * (float)tan(0.5f * fov);
+    float unitX = t / 320.0f * widthScale;
+    float unitY = t / 240.0f;
+    return Vec3f(strength * (shake.m_x * unitX), strength * (shake.m_y * unitY), 0.0f);
 }
 
 void cmDemoController::setSingleResultParam(int playerNo, int targetPlayerNo, float frames, float rotX, float rotY, float zoom) {
@@ -535,26 +563,4 @@ void cmDemoController::update(float deltaFrame) {
 
 bool cmDemoController::isForceCamControl3D() {
     return m_targetType == 9;
-}
-
-static inline Vec2f cmQuakeShake(cmQuake* quake) {
-    Vec2f shake(quake->unk0 * quake->unk8, quake->unk4 * quake->unk8);
-    return shake;
-}
-
-static inline Vec2f cmQuakeScaled(const Vec2f& v) {
-    Vec2f out = v;
-    return out;
-}
-
-Vec3f cmDemoController::calcQuakeOffset(float fov, float widthScale, float distance, float strength) {
-    cmQuake* quake = fn_8009D2DC();
-    if ((static_cast<s32>(quake->unk10) >> 24) == 0) {
-        return Vec3f(0.0f, 0.0f, 0.0f);
-    }
-    Vec2f shake = cmQuakeShake(quake);
-    float t = distance * (float)tan(0.5f * fov);
-    float unitX = t / 320.0f * widthScale;
-    float unitY = t / 240.0f;
-    return Vec3f(strength * (shake.m_x * unitX), strength * (shake.m_y * unitY), 0.0f);
 }
