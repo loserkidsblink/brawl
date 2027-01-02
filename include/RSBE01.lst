@@ -42275,7 +42275,12 @@ CC008000:WGPIPE
 27,5,28EF0:__RTTI__40soArrayContractible<Q26ftSlot9LoadOrder>
 27,5,28F28:__RTTI__33soArrayFixed<Q26ftSlot9LoadOrder>
 27,5,28F30:__vt__53soArrayVector<Q217ftInstanceManager12InstanceInfo,16>
+27,5,29028:__RTTI__53soArrayVector<Q217ftInstanceManager12InstanceInfo,16>
 27,5,29030:__vt__58soArrayVectorAbstract<Q217ftInstanceManager12InstanceInfo>
+27,5,29118:__RTTI__58soArrayVectorAbstract<Q217ftInstanceManager12InstanceInfo>
+27,5,29168:__RTTI__44soArray<Q217ftInstanceManager12InstanceInfo>
+27,5,291C0:__RTTI__56soArrayContractible<Q217ftInstanceManager12InstanceInfo>
+27,5,29208:__RTTI__49soArrayFixed<Q217ftInstanceManager12InstanceInfo>
 27,5,29210:__vt__15ftClassInfoNull
 27,5,29258:__RTTI__15ftClassInfoNull
 27,5,29260:__vt__11ftClassInfo

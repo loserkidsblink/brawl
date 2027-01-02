@@ -319,6 +319,7 @@ mo_melee/sora_melee/so/damage/so_damage_module_impl.cpp:
 
 mo_melee/sora_melee/so/damage/so_damage_attacker_info.cpp:
 	.text       start:0x000605AC end:0x00060AF4
+	.data       start:0x000068A0 end:0x00006E48
 
 mo_melee/sora_melee/so/damage/so_damage_util.cpp:
 	.text       start:0x00060AF4 end:0x00060CDC
@@ -4367,6 +4368,7 @@ mo_melee/sora_melee/so/so_array_base_soArrayFixed_Q217ftInstanceManager12Instanc
 mo_melee/sora_melee/ft/sinit/ft_create.cpp:
 	.text       start:0x001253F0 end:0x0012549C
 	.ctors      start:0x00000058 end:0x0000005C
+	.data       start:0x00028F30 end:0x00029210
 	.bss        start:0x00002EA8 end:0x00003040
 
 mo_melee/sora_melee/so/so_array_vector_thunks_Q217ftInstanceManager12InstanceInfo_16.cpp:

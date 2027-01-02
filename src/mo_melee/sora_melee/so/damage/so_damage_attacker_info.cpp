@@ -1,6 +1,18 @@
 // Emits the inline Fighter virtuals (soGetKind, soGetSubKind, getFtKind) as weak functions in this unit.
 #define FT_MODULE_BUILDER
 #include <so/damage/so_damage_attacker_info.h>
+// The order of the Fighter's observer base definitions determines their RTTI order.
+#include <so/damage/so_damage_event_presenter.h>
+#include <ft/ft_entry.h>
+#include <so/capture/so_capture_event_presenter.h>
+#include <so/collision/so_collision_attack_event_presenter.h>
+#include <so/collision/so_collision_shield_event_presenter_shield.h>
+#include <so/collision/so_collision_shield_event_presenter_reflector.h>
+#include <so/collision/so_collision_shield_event_presenter_absorber.h>
+#include <so/collision/so_collision_search_event_presenter.h>
+#include <so/item/so_item_manage_event_presenter.h>
+#include <so/motion/so_motion_event_presenter.h>
+#include <so/turn/so_turn_event_presenter.h>
 #include <so/so_external_value_accesser.h>
 #include <ft/fighter.h>
 #include <ft/ft_manager.h>
