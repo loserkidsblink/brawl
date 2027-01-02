@@ -955,10 +955,10 @@ int hkLinMotorConstraintAtom::numSolverResults() const {
 }
 
 // Byte offsets of the rotation columns, x y z repeated, so [i + 1] and [i + 2] are the two axes after axis i.
-// HYPOTHESIS: the layout (only entries 1..4 are read here); not named in the map.
-extern "C" const u8 lbl_8040F958[12];
+// The last three bytes of the table are zero.
+static const u8 s_rotationColumnOffsets[12] = {0, 16, 32, 0, 16, 32, 0, 16, 32};
 
-// The rotation column at a byte offset taken from lbl_8040F958.
+// The rotation column at a byte offset taken from s_rotationColumnOffsets.
 static inline const hkVector4& hkRotation_columnAt(const hkRotation& r, int offset) {
     return *(const hkVector4*)((const char*)&r + offset);
 }
@@ -966,8 +966,8 @@ static inline const hkVector4& hkRotation_columnAt(const hkRotation& r, int offs
 // Two angular rows: the free axis of A must stay perpendicular to the two other axes of B.
 void hk2dAngConstraintAtom::buildJacobianFrom2dAngAtom(const hkConstraintQueryIn& in, const hkRotation& baseA,
                                                        const hkRotation& baseB, hkConstraintQueryOut& out) const {
-    int axis1 = lbl_8040F958[m_freeRotationAxis + 1];
-    int axis2 = lbl_8040F958[m_freeRotationAxis + 2];
+    int axis1 = s_rotationColumnOffsets[m_freeRotationAxis + 1];
+    int axis2 = s_rotationColumnOffsets[m_freeRotationAxis + 2];
     hk1dAngularBilateralInfo info;
     const hkVector4* axisA = &baseA.m_col0 + m_freeRotationAxis;
     info.m_zeroErrorAxisAinW = *axisA;
@@ -989,7 +989,7 @@ int hk2dAngConstraintAtom::numSolverResults() const {
 extern "C" void fn_8028AD28(const hkAngConstraintAtom* atom, const hkConstraintQueryIn& in,
                             const hkRotation& baseA, const hkRotation& baseB, hkConstraintQueryOut& out) {
     hk1dAngularBilateralInfo info;
-    const u8* base = lbl_8040F958;
+    const u8* base = s_rotationColumnOffsets;
     const hkVector4 *perp, *zero, *dof;
     for (int i = atom->m_firstConstrainedAxis; i < atom->m_firstConstrainedAxis + atom->m_numConstrainedAxes; ++i) {
         zero = (const hkVector4*)((const char*)&baseA + ((const u8*)(i + (u32)base))[1]);
@@ -1015,8 +1015,8 @@ int hkAngLimitConstraintAtom::buildJacobianFromAngLimitAtom(const hkConstraintQu
     // TODO: clean up (the aligned local only switches copy propagation off, as in the original).
     int dummy __attribute__((aligned(16))) = 0;
     if (m_isEnabled) {
-        int zeroErrorAxisAOffset = lbl_8040F958[m_limitAxis + 1];
-        int zeroErrorAxisBOffset = lbl_8040F958[m_limitAxis + 2];
+        int zeroErrorAxisAOffset = s_rotationColumnOffsets[m_limitAxis + 1];
+        int zeroErrorAxisBOffset = s_rotationColumnOffsets[m_limitAxis + 2];
         info.m_tau = m_angularLimitsTauFactor * in.unk38;
         info.m_constrainedDofW = (&baseA.m_col0)[m_limitAxis];
         hkVector4 zeroErrorAxisA = hkRotation_columnAt(baseA, zeroErrorAxisAOffset);
@@ -1162,7 +1162,7 @@ int hkAngFrictionConstraintAtom::numSolverResults() const {
 struct hkAxisPermutationTable {
     int m_index[9];
 };
-extern "C" const hkAxisPermutationTable lbl_8040F964;
+static const hkAxisPermutationTable s_axisPermutations = {{0, 1, 2, 1, 2, 0, 2, 0, 1}};
 
 // HYPOTHESIS: one of the atom's words in the constraint's runtime block, as an inline (the name is ours).
 template <typename T>
@@ -1180,7 +1180,7 @@ extern "C" void fn_8028B674(const hkAngMotorConstraintAtom* atom, const hkConstr
     hkConstraintMotor* motor = atom->m_motor;
     hkReal* previousTargetAngle = hkAtomRuntime<hkReal>(in, atom->m_previousTargetAngleOffset);
     if (motor && atom->m_isEnabled) {
-        hkAxisPermutationTable perm = lbl_8040F964;
+        hkAxisPermutationTable perm = s_axisPermutations;
         const hkVector4& zeroErrorAxisA = baseA.getColumn(perm.m_index[atom->m_motorAxis * 3 + 1]);
         const hkVector4& zeroErrorAxisB = baseB.getColumn(perm.m_index[atom->m_motorAxis * 3 + 2]);
         hkReal cosAngle = zeroErrorAxisB.dot3Lanes(zeroErrorAxisA);
@@ -1224,13 +1224,12 @@ int hkAngMotorConstraintAtom::numSolverResults() const {
     return 1;
 }
 
-// Index triples of the ragdoll motors: motor i turns around axis lbl_8040F988[i] and measures its angle from axis
-// lbl_8040F994[i]. HYPOTHESIS: local tables in the original.
+// Each ragdoll motor turns around its motor axis and measures the angle from its reference axis.
 struct hkAxisIndexTriple {
     int m_index[3];
 };
-extern "C" const hkAxisIndexTriple lbl_8040F988;
-extern "C" const hkAxisIndexTriple lbl_8040F994;
+static const hkAxisIndexTriple s_motorAxes = {{0, 1, 2}};
+static const hkAxisIndexTriple s_referenceAxes = {{1, 0, 0}};
 
 // MATCH-ONLY: keep the squared length and the double estimate in the same inline. Both
 // ragdoll angle calculations use distinct registers for the estimate and its rounded value.
@@ -1313,8 +1312,8 @@ extern "C" void fn_8028BCD0(const hkRagdollMotorConstraintAtom* atom, const hkCo
         motorIn.m_lastResults.m_impulseApplied = 0.0f;
         motorIn.m_lastResults.m_internalSolverData = 0.0f;
         motorIn.m_stepInfo = &in;
-        hkAxisIndexTriple axes = lbl_8040F988;
-        hkAxisIndexTriple refs = lbl_8040F994;
+        hkAxisIndexTriple axes = s_motorAxes;
+        hkAxisIndexTriple refs = s_referenceAxes;
         for (int i = 0; i < 3; i++) {
             hkConstraintMotor* motor = atom->m_motors[i];
             if (motor) {
