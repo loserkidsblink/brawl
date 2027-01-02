@@ -6953,7 +6953,7 @@ config.libs = [
         "cflags": cflags_rel,
         "host": False,
         "objects": [
-            Object(NonMatching, "mo_menu/mu_selchar.cpp"),
+            Object(Matching, "mo_menu/mu_selchar.cpp"),
             Object(Matching, "mo_menu/mu_selchar_obj.cpp"),
             Object(Matching, "mo_menu/mu_selchar_player_area.cpp"),
             Object(Matching, "mo_menu/mu_selchar_player_area_obj.cpp"),

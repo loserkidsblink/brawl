@@ -45,7 +45,7 @@ public:
     nw4r::g3d::IScnObjCallback* m_next;         // 0x08 the callback that is called first
 
     muSelCharCBCalcWorld();
-    virtual ~muSelCharCBCalcWorld() { }
+    virtual ~muSelCharCBCalcWorld();
     virtual void ExecCallback_CALC_WORLD(nw4r::g3d::ScnObj::Timing timing, nw4r::g3d::ScnObj* obj, u32 param, void* info);
     virtual void ExecCallback_CALC_MAT(nw4r::g3d::ScnObj::Timing timing, nw4r::g3d::ScnObj* obj, u32 param, void* info);
     virtual void ExecCallback_CALC_VIEW(nw4r::g3d::ScnObj::Timing timing, nw4r::g3d::ScnObj* obj, u32 param, void* info);

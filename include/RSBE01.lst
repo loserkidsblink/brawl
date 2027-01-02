@@ -16302,8 +16302,10 @@ CC008000:WGPIPE
 // .data
 10,5,B4:__vt__13muSelCharTask
 10,5,138:__RTTI__13muSelCharTask
+10,5,140:__vt__20muSelCharCBCalcWorld
 10,5,188:__RTTI__20muSelCharCBCalcWorld
 10,5,198:__RTTI__6gfTask
+10,5,1C0:__RTTI__Q34nw4r3g3d15IScnObjCallback
 10,5,CF8:__vt__22muSelcharPanelCtrlTask
 10,5,DA8:__RTTI__22muSelcharPanelCtrlTask
 10,5,DD0:__RTTI__15muPanelCtrlTask
