@@ -3,6 +3,9 @@
 
 #include <sq/sq_bitset.h>
 
+// BYTES: place the bitset diagnostic after the map animation and player name strings.
+template bool std::bitset<51>::test(size_t) const;
+
 #include <ad/ad_keep_manager.h>
 #include <gf/gf_application.h>
 #include <gm/gm_global.h>
@@ -107,9 +110,8 @@ struct scAdvMapComers {
     u8 m_kinds[72];
 };
 
-// HYPOTHESIS: these are defined in another unit (their data comes before the strings of this one and is not pooled with them).
-extern "C" const scAdvMapComerFlags lbl_1_data_6188;
-extern "C" const scAdvMapComers lbl_1_data_61D0;
+extern "C" scAdvMapComerFlags lbl_1_data_6188;
+extern "C" scAdvMapComers lbl_1_data_61D0;
 
 static inline u32 scAdvMapIsFlag(GameGlobal* global, u32 flag) {
     return (global->m_advData->m_globalFlags[flag / 32] >> (flag % 32)) & 1;
@@ -190,6 +192,13 @@ inline void scAdvMapShowName(muAdvSelmapTask* task, int player, const char* name
     }
 }
 
+// The difficulty and character menus return to the same map animation frame.
+inline void scAdvMapResetFrame(MuObject* map) {
+    map->changeAnimN("MenAdvMap0001_TopN__0");
+    map->setFrameNode(9.0f);
+    map->setFrameMatCol(9.0f);
+}
+
 scAdvMap* scAdvMap::create() {
     return new (Heaps::GlobalMode) scAdvMap("scAdvMap");
 }
@@ -198,72 +207,6 @@ void scAdvMap::setModule() {
     setLoadModule("sora_adv_menu_sel_map.rel", false);
     setLoadModule("sora_adv_menu_name.rel", false);
     setLoadModule("sora_adv_menu_difficulty.rel", false);
-}
-
-int scAdvMap::selMapProc() {
-    muAdvSelmapTask* task = m_selMap;
-    int next = m_step;
-    switch (task->m_result) {
-    case 2:
-        m_selected = task->m_node + 1;
-        next = 2;
-        break;
-    case 3:
-        next = 7;
-        break;
-    case 4:
-        next = 8;
-        break;
-    case 5:
-        m_selected = task->m_node + 1;
-        next = 4;
-        break;
-    case 6:
-        m_selected = task->m_node + 1;
-        next = 6;
-        break;
-    case 8:
-        m_selected = task->m_node + 1;
-        next = 9;
-        break;
-    case 9:
-        next = 10;
-        break;
-    case 7:
-        m_selected = task->m_node + 1;
-        next = 11;
-        break;
-    case 10:
-        m_selected = task->m_node + 1;
-        next = 12;
-        break;
-    }
-    return next;
-}
-
-s32 scAdvMap::exit() {
-    if (m_selMap != NULL) {
-        m_selMap->exit();
-        m_selMap = NULL;
-    }
-    if (m_difficulty != NULL) {
-        m_difficulty->exit();
-        m_difficulty = NULL;
-    }
-    if (m_name != NULL) {
-        m_name->exit();
-        m_name = NULL;
-    }
-    if (m_selChar != NULL) {
-        m_selChar->exit();
-        m_selChar = NULL;
-    }
-    if (m_comer != NULL) {
-        m_comer->exit();
-        m_comer = NULL;
-    }
-    g_gfApplication->unkD0.startKeepScreen();
-    return 0;
 }
 
 void scAdvMap::start() {
@@ -445,6 +388,47 @@ s32 scAdvMap::process() {
     return 0;
 }
 
+int scAdvMap::selMapProc() {
+    muAdvSelmapTask* task = m_selMap;
+    int next = m_step;
+    switch (task->m_result) {
+    case 2:
+        m_selected = task->m_node + 1;
+        next = 2;
+        break;
+    case 3:
+        next = 7;
+        break;
+    case 4:
+        next = 8;
+        break;
+    case 5:
+        m_selected = task->m_node + 1;
+        next = 4;
+        break;
+    case 6:
+        m_selected = task->m_node + 1;
+        next = 6;
+        break;
+    case 8:
+        m_selected = task->m_node + 1;
+        next = 9;
+        break;
+    case 9:
+        next = 10;
+        break;
+    case 7:
+        m_selected = task->m_node + 1;
+        next = 11;
+        break;
+    case 10:
+        m_selected = task->m_node + 1;
+        next = 12;
+        break;
+    }
+    return next;
+}
+
 int scAdvMap::selDiffProc() {
     int next = m_step;
     bool isEnd = false;
@@ -515,9 +499,7 @@ int scAdvMap::selDiffProc() {
         m_result->m_difficulty = 0xFF;
         scAdvMapResetSelMap(m_selMap);
         MuObject* map = m_selMap->m_objects[1];
-        map->changeAnimN("MenAdvMap0001_TopN__0");
-        map->setFrameNode(9.0f);
-        map->setFrameMatCol(9.0f);
+        scAdvMapResetFrame(map);
         next = 1;
         isEnd = true;
         break;
@@ -559,9 +541,7 @@ int scAdvMap::selCharProc(u32 mask, int kind) {
         if (next == 4 || next == 6) {
             scAdvMapResetSelMap(m_selMap);
             MuObject* map = m_selMap->m_objects[1];
-            map->changeAnimN("MenAdvMap0001_TopN__0");
-            map->setFrameNode(9.0f);
-            map->setFrameMatCol(9.0f);
+            scAdvMapResetFrame(map);
             next = 1;
         } else {
             next = 2;
@@ -623,7 +603,7 @@ int scAdvMap::sel2PNameProc() {
     int next = m_step;
     bool isEnd = false;
     if (m_name == NULL) {
-        muAdvNameTaskParam param = { 0, 0, 0, 1 };
+        muAdvNameTaskParam param = { 1, 0, 0, 1 };
         param.m_pad2 = m_selMap->m_pad2;
         m_name = muAdvNameTask::create(&param);
         m_name->m_scroll[1] = m_scroll2;
@@ -697,3 +677,44 @@ int scAdvMap::comerProc() {
     }
     return next;
 }
+
+s32 scAdvMap::exit() {
+    if (m_selMap != NULL) {
+        m_selMap->exit();
+        m_selMap = NULL;
+    }
+    if (m_difficulty != NULL) {
+        m_difficulty->exit();
+        m_difficulty = NULL;
+    }
+    if (m_name != NULL) {
+        m_name->exit();
+        m_name = NULL;
+    }
+    if (m_selChar != NULL) {
+        m_selChar->exit();
+        m_selChar = NULL;
+    }
+    if (m_comer != NULL) {
+        m_comer->exit();
+        m_comer = NULL;
+    }
+    g_gfApplication->unkD0.startKeepScreen();
+    return 0;
+}
+
+// These tables follow the default player names in the scene data.
+scAdvMapComerFlags lbl_1_data_6188 = { {
+    941, 942, 943, 944, 945, 946, 947, 948, 949, 950, 951, 952,
+    953, 954, 955, 956, 957, 958, 959, 960, 961, 962, 963, 964,
+    965, 966, 967, 968, 969, 970, 971, 972, 973, 974, 975, 976,
+} };
+
+scAdvMapComers lbl_1_data_61D0 = { {
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 23, 5, 4,
+    6, 5, 7, 6, 8, 7, 9, 8, 10, 9, 11, 10,
+    12, 11, 13, 12, 14, 13, 16, 15, 19, 16, 20, 17,
+    21, 18, 22, 19, 23, 20, 24, 21, 25, 22, 26, 24,
+    27, 25, 28, 26, 31, 27, 35, 31, 36, 32, 37, 33,
+    38, 34, 39, 35, 40, 37, 41, 39, 42, 40, 43, 41,
+} };
