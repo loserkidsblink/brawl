@@ -3633,6 +3633,9 @@ havok/hkSolver.cpp:
 	extabindex  start:0x80009A48 end:0x80009B74
 	.text       start:0x80296734 end:0x8029F098
 	.ctors      start:0x80406618 end:0x8040661C
+	.data       start:0x804865A0 end:0x80486668
+	.sbss       start:0x805A0EF8 end:0x805A0F00
+	.sdata2     start:0x805A3E70 end:0x805A3E90
 
 havok/hkSolverCheck.cpp:
 	extab       start:0x80006798 end:0x800067A0
@@ -3900,6 +3903,8 @@ havok/hkTransformAgent.cpp:
 	extab       start:0x80008038 end:0x800081A0
 	extabindex  start:0x8000AD38 end:0x8000AE40
 	.text       start:0x802C8E9C end:0x802CAA50
+	.rodata     start:0x8040FFA0 end:0x8040FFB0
+	.sdata2     start:0x805A3FF0 end:0x805A3FF8
 
 havok/hkTypedBroadPhaseDispatcher.cpp:
 	extab       start:0x800081A0 end:0x800081F8

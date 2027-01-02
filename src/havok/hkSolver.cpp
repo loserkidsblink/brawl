@@ -1038,48 +1038,6 @@ extern "C" int fn_80298EAC(const hkSolverInfo& info, hkSolverStepTemp& temp, cha
 #undef HK_SCHEMA
 #undef HK_NEXT_SCHEMA
 
-// Runs the solver: the velocity field once, then for each step its micro steps over the jacobians and the
-// integration of the accumulators. Fails (0) when the product check (processFlyingColors) fails on first use.
-// TODO: clean up: the callees keep their fn_ names; the velocity field is copied as two doubles.
-extern "C" bool hkSolveConstraints(const hkSolverInfo& info, void* schemas, hkVelocityAccumulator* accumulators,
-                                     void* elemTemp, void* elemTempEnd) {
-    if (!(bool)s_hkSolver_unk) {
-        s_hkSolver_unk = fn_8029F0C8(0);
-        if (!(bool)s_hkSolver_unk) {
-            return false;
-        }
-    }
-    hkVector4 damping;
-    hkVector4 velField;
-    ((double*)&velField)[0] = ((const double*)&info.m_unk10)[0];
-    ((double*)&velField)[1] = ((const double*)&info.m_unk10)[1];
-    ((hkSolver*)&info)->applyVelField(&velField, (u8*)accumulators);
-    hkSimdReal d = info.m_unk138 * *(const hkReal*)((const u8*)&info + 0x40);
-    damping.x = d;
-    damping.y = d;
-    damping.z = d;
-    damping.w = d;
-    int n;
-    for (int i = 0; i < info.m_unk12C; i++) {
-        hkSolverStepTemp temp;
-        temp.m_step = i;
-        temp.m_firstFactor.m_value = 1.0f;
-        n = info.m_unk130;
-        do {
-            hkDebugPrintfAccumulators(i, info, accumulators);
-            fn_80298EAC(info, temp, (char*)schemas, (u8*)accumulators, (u8*)elemTemp, (hkReal*)elemTempEnd);
-            temp.m_firstFactor.m_value = 0.0f;
-        } while (--n > 0);
-        int last = 0;
-        if (i == info.m_unk12C - 1) {
-            last = 1;
-            hkDebugPrintfAccumulators(99, info, accumulators);
-        }
-        fn_8029E99C(info, &velField, last, &damping, accumulators);
-    }
-    return true;
-}
-
 // Copies a vector lane by lane through the float registers.
 static inline void hkSolver_copy4(hkVector4& out, const hkVector4& a) {
     out.x = a.x;
@@ -2236,4 +2194,46 @@ extern "C" void fn_80299808(const hkSolverInfo& info, void* temp, void* unk, con
         b->m_angularVel.z += db.z;
         *sum += impulse;
     }
+}
+
+// Runs the solver: the velocity field once, then for each step its micro steps over the jacobians and the
+// integration of the accumulators. Fails (0) when the product check (processFlyingColors) fails on first use.
+// TODO: clean up: the callees keep their fn_ names; the velocity field is copied as two doubles.
+extern "C" bool hkSolveConstraints(const hkSolverInfo& info, void* schemas, hkVelocityAccumulator* accumulators,
+                                     void* elemTemp, void* elemTempEnd) {
+    if (!(bool)s_hkSolver_unk) {
+        s_hkSolver_unk = fn_8029F0C8(0);
+        if (!(bool)s_hkSolver_unk) {
+            return false;
+        }
+    }
+    hkVector4 damping;
+    hkVector4 velField;
+    ((double*)&velField)[0] = ((const double*)&info.m_unk10)[0];
+    ((double*)&velField)[1] = ((const double*)&info.m_unk10)[1];
+    ((hkSolver*)&info)->applyVelField(&velField, (u8*)accumulators);
+    hkSimdReal d = info.m_unk138 * *(const hkReal*)((const u8*)&info + 0x40);
+    damping.x = d;
+    damping.y = d;
+    damping.z = d;
+    damping.w = d;
+    int n;
+    for (int i = 0; i < info.m_unk12C; i++) {
+        hkSolverStepTemp temp;
+        temp.m_step = i;
+        temp.m_firstFactor.m_value = 1.0f;
+        n = info.m_unk130;
+        do {
+            hkDebugPrintfAccumulators(i, info, accumulators);
+            fn_80298EAC(info, temp, (char*)schemas, (u8*)accumulators, (u8*)elemTemp, (hkReal*)elemTempEnd);
+            temp.m_firstFactor.m_value = 0.0f;
+        } while (--n > 0);
+        int last = 0;
+        if (i == info.m_unk12C - 1) {
+            last = 1;
+            hkDebugPrintfAccumulators(99, info, accumulators);
+        }
+        fn_8029E99C(info, &velField, last, &damping, accumulators);
+    }
+    return true;
 }
