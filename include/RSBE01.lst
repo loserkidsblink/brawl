@@ -12578,6 +12578,11 @@ CC008000:WGPIPE
 80406920:MOD_PATCH_DIR
 80406968:sHideCharas
 804069A0:sMovies
+80407A40:s_muCharKindInfo
+80407AAC:s_muStageInfo
+80407B50:s_muInfoMsgIDs
+80407BD0:s_muCharKindOverrides
+80407BE0:s_muStageKindOverrides
 80407BF8:s_muMenuDirectionBits
 80409340:s_photoButtons
 80409360:s_photoSteps

@@ -859,6 +859,7 @@ sora/mu/mu_menu_lifecycle.cpp:
 
 sora/mu/mu_menu.cpp:
 	.text       start:0x800AF148 end:0x800AFB94
+	.rodata     start:0x80407A40 end:0x80407BF8
 	.sdata2     start:0x805A21F0 end:0x805A2200
 
 sora/mu/mu_menuroot.cpp:
