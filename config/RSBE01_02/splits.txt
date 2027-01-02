@@ -4653,6 +4653,10 @@ havok/hk3AxisSweep.cpp:
 	extabindex  start:0x8000B7D0 end:0x8000B9F8
 	.text       start:0x8030880C end:0x80312F7C
 	.ctors      start:0x80406750 end:0x80406754
+	.rodata     start:0x80414360 end:0x804143C0
+	.data       start:0x804888F0 end:0x80488948
+	.bss        start:0x805332B0 end:0x805332C8
+	.sdata2     start:0x805A4610 end:0x805A4648
 
 havok/hkBroadPhase.cpp:
 	extab       start:0x80008B18 end:0x80008B3C

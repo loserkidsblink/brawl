@@ -56,6 +56,8 @@ struct hk3AxisSweep : hkBroadPhase {
     struct hkBpEndPoint {
         u16 m_value; // 0x00
         u16 m_nodeId; // 0x02
+
+        bool operator<(const hkBpEndPoint& other) const { return int(m_value) - int(other.m_value) < 0; }
     };
 
     // A tagged node handle stores the byte offset into the check-marker array.
@@ -74,6 +76,8 @@ struct hk3AxisSweep : hkBroadPhase {
     struct ValueIntPair {
         u16 m_value; // 0x00
         u16 m_index; // 0x02
+
+        bool operator<(const ValueIntPair& other) const { return int(m_value) - int(other.m_value) < 0; }
     };
 
     // Axis: a sorted array of endpoints (12 bytes, the hkArray header).
@@ -110,11 +114,12 @@ struct hk3AxisSweep : hkBroadPhase {
     // number of check markers).
     hk3AxisSweep(const hkVector4& worldMin, const hkVector4& worldMax, int numMarkers);
     ~hk3AxisSweep();
+    void calcStatistics(hkStatisticsCollector* collector) const;
 
     // Existing node indices shift when the new pair of endpoints is inserted or removed.
     void updateNodesAfterInsert(hkBpNode* nodes, int count, hkBpNode& inserted);
     void updateNodesAfterDelete(hkBpNode* nodes, int count, hkBpNode& removed);
-    void setBitsBasedOnXInterval(int count, int minKey, const hkBpNode& node, u32 id, u32* bits);
+    void setBitsBasedOnXInterval(int count, int minKey, const hkBpNode& node, u32 id, unsigned int* bits);
     void reQuerySingleObject(const hkBroadPhaseHandle* handle, hkArray<hkBroadPhaseHandlePair>& pairs);
     void addObject(hkBroadPhaseHandle* object, const hkAabb& aabb, hkArray<hkBroadPhaseHandlePair>& pairsOut);
     void addObjectBatch(hkArray<hkBroadPhaseHandle*>& addObjectList, hkArray<hkAabb>& addAabbList,
