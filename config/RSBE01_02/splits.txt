@@ -78,6 +78,7 @@ sora/gf/gf_archive_manager.cpp:
 sora/gf/gf_application.cpp:
 	.text       start:0x800167C4 end:0x80017A38
 	.ctors      start:0x804064E8 end:0x804064EC
+	.rodata     start:0x80406800 end:0x804068B8
 	.data       start:0x804209D0 end:0x80420A00
 	.bss        start:0x80494890 end:0x804948C0
 	.sdata      start:0x8059C490 end:0x8059C4B0

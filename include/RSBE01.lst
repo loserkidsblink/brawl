@@ -13134,6 +13134,9 @@ CC008000:WGPIPE
 804947A0:gTRKRestoreFlags
 804947BC:gTRKStepStatus
 80494810:gDBCommTable
+80494890:hkCollidableTypeInfo
+804948A0:hkConstraintInfoTypeInfo
+804948B0:hkMaterialTypeInfo
 804948F4:g_errorCheckCb
 80494958:g_HeapInfos
 80495390:g_gfShutdownManager

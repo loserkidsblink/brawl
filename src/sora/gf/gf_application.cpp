@@ -29,6 +29,7 @@
 #include <gf/gf_task_scheduler.h>
 #include <gm/gm_global.h>
 #include <gm/gm_syssave_task.h>
+#include <havok/hkMotion.h>
 #include <havok/hkRegistry.h>
 #include <ip/ip_padconfig.h>
 #include <ip/ip_switch.h>
@@ -82,9 +83,9 @@ unsigned long lbl_8059C4A8 = 0x5BA80498;
 
 // HYPOTHESIS: the registration records of three Havok classes without virtual functions; the table of the linked
 // types points at them.
-hkStaticTypeInfo lbl_80494890("hkCollidable", NULL, NULL, NULL);
-hkStaticTypeInfo lbl_804948A0("hkConstraintInfo", NULL, NULL, NULL);
-hkStaticTypeInfo lbl_804948B0("hkMaterial", NULL, NULL, NULL);
+hkStaticTypeInfo hkCollidableTypeInfo("hkCollidable", NULL, NULL, NULL);
+hkStaticTypeInfo hkConstraintInfoTypeInfo("hkConstraintInfo", NULL, NULL, NULL);
+hkStaticTypeInfo hkMaterialTypeInfo("hkMaterial", NULL, NULL, NULL);
 
 // Both static version lists contain only their terminator. The registry reads them at 8059FFA8 and 805A5120.
 // HYPOTHESIS: both belong here with the other Havok registration data.
@@ -597,3 +598,96 @@ void gfApplication::renderNormal() {
 void gfApplication::exit() {
     fn_8005E6C0();
 }
+
+// The two null-terminated lists consumed by hkDefaultBuiltinTypeRegistry.
+extern hkStaticTypeInfo hkBoxShapeTypeInfo;
+extern hkStaticTypeInfo hkCapsuleShapeTypeInfo;
+extern hkStaticTypeInfo hkConvexTranslateShapeTypeInfo;
+extern hkStaticTypeInfo hkConvexVerticesShapeTypeInfo;
+extern hkStaticTypeInfo hkCylinderShapeTypeInfo;
+extern hkStaticTypeInfo hkGroupFilterTypeInfo;
+extern hkStaticTypeInfo hkMeshShapeTypeInfo;
+extern hkStaticTypeInfo hkNullCollisionFilterTypeInfo;
+extern hkStaticTypeInfo hkSphereShapeTypeInfo;
+extern hkStaticTypeInfo hkEntityTypeInfo;
+extern hkStaticTypeInfo hkGenericConstraintDataTypeInfo;
+extern hkMotionTypeInfo hkKeyframedRigidMotionTypeInfo;
+extern hkStaticTypeInfo hkPhysicsSystemTypeInfo;
+extern hkStaticTypeInfo hkRigidBodyTypeInfo;
+extern hkStaticTypeInfo hkSpatialRigidBodyDeactivatorTypeInfo;
+extern hkStaticTypeInfo hkWorldCinfoTypeInfo;
+extern const hkClass hkBoxShapeClass;
+extern const hkClass hkCapsuleShapeClass;
+extern const hkClass hkConvexTranslateShapeClass;
+extern const hkClass hkConvexVerticesShapeClass;
+extern const hkClass hkCylinderShapeClass;
+extern const hkClass hkGroupFilterClass;
+extern const hkClass hkMeshShapeClass;
+extern const hkClass hkNullCollisionFilterClass;
+extern const hkClass hkSphereShapeClass;
+extern const hkClass hkEntityClass;
+extern const hkClass hkGenericConstraintDataClass;
+extern const hkClass hkKeyframedRigidMotionClass;
+extern const hkClass hkPhysicsSystemClass;
+extern const hkClass hkRigidBodyClass;
+extern const hkClass hkSpatialRigidBodyDeactivatorClass;
+extern const hkClass hkWorldCinfoClass;
+extern const hkClass hkCollidableClass;
+extern const hkClass hkConstraintInfoClass;
+extern const hkClass hkMaterialClass;
+extern const hkClass hkCollisionFilterClass;
+extern const hkClass hkConvexShapeClass;
+extern const hkClass hkShapeClass;
+extern const hkClass hkConstraintDataClass;
+extern const hkClass hkWorldObjectClass;
+
+extern const hkTypeInfo* const hkBuiltinTypeRegistry_StaticLinkedTypeInfos[] = {
+    &hkBoxShapeTypeInfo,
+    &hkCapsuleShapeTypeInfo,
+    &hkConvexTranslateShapeTypeInfo,
+    &hkConvexVerticesShapeTypeInfo,
+    &hkCylinderShapeTypeInfo,
+    &hkGroupFilterTypeInfo,
+    &hkMeshShapeTypeInfo,
+    &hkNullCollisionFilterTypeInfo,
+    &hkSphereShapeTypeInfo,
+    &hkEntityTypeInfo,
+    &hkGenericConstraintDataTypeInfo,
+    &hkKeyframedRigidMotionTypeInfo,
+    &hkPhysicsSystemTypeInfo,
+    &hkRigidBodyTypeInfo,
+    &hkSpatialRigidBodyDeactivatorTypeInfo,
+    &hkWorldCinfoTypeInfo,
+    &hkCollidableTypeInfo,
+    &hkConstraintInfoTypeInfo,
+    &hkMaterialTypeInfo,
+    NULL,
+};
+
+extern const hkClass* const hkBuiltinTypeRegistry_StaticLinkedClasses[] = {
+    &hkBoxShapeClass,
+    &hkCapsuleShapeClass,
+    &hkConvexTranslateShapeClass,
+    &hkConvexVerticesShapeClass,
+    &hkCylinderShapeClass,
+    &hkGroupFilterClass,
+    &hkMeshShapeClass,
+    &hkNullCollisionFilterClass,
+    &hkSphereShapeClass,
+    &hkEntityClass,
+    &hkGenericConstraintDataClass,
+    &hkKeyframedRigidMotionClass,
+    &hkPhysicsSystemClass,
+    &hkRigidBodyClass,
+    &hkSpatialRigidBodyDeactivatorClass,
+    &hkWorldCinfoClass,
+    &hkCollidableClass,
+    &hkConstraintInfoClass,
+    &hkMaterialClass,
+    &hkCollisionFilterClass,
+    &hkConvexShapeClass,
+    &hkShapeClass,
+    &hkConstraintDataClass,
+    &hkWorldObjectClass,
+    NULL,
+};
