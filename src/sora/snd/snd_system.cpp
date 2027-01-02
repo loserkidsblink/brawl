@@ -1,9 +1,8 @@
 #include <types.h>
-#include <snd/snd_system.h>
+#include <snd/snd_system_decl.h>
 #include <snd/snd_init_thread.h>
 #include <snd/snd_load_thread.h>
 #include <gf/gf_camera.h>
-#include <gf/gf_error_check.h>
 #include <gf/gf_heap_manager.h>
 #include <nw4r/math/math_types.h>
 #include <nw4r/snd/snd_AxManager.h>
@@ -137,6 +136,10 @@ sndSystem::sndSystem() : m_initFinished(false), m_loadFinished(false) {
     init();
     m_sndHeapSys = new (Heaps::Sound) sndHeapSys();
 }
+
+// Emit the array helpers after the NW4R destructors. gf_error_check also includes snd_system.h.
+#include <snd/snd_system.h>
+#include <gf/gf_error_check.h>
 
 void sndSystem::startLoadThread() {
     m_initThread->resume();
@@ -1110,6 +1113,18 @@ bool sndSystem::pause(bool lowerBgm) {
     return true;
 }
 
+// Pause used while a Final Smash cut-in / similar freeze runs (HYPOTHESIS): pauses everything including the music,
+// remembering in m_specialPaused whether it was the one that paused the game.
+void sndSystem::specialPause() {
+    if (!m_paused) {
+        pause(false);
+        m_specialPaused = true;
+    }
+    if (m_hbmState != 1) {
+        m_bgmHandle.Pause(true, 0);
+    }
+}
+
 // Undoes pause(): sound effects resume and the music comes back to full volume (or is un-paused).
 bool sndSystem::resume(bool lowerBgm) {
     if (!m_loadFinished) {
@@ -1132,18 +1147,6 @@ bool sndSystem::resume(bool lowerBgm) {
         }
     }
     return true;
-}
-
-// Pause used while a Final Smash cut-in / similar freeze runs (HYPOTHESIS): pauses everything including the music,
-// remembering in m_specialPaused whether it was the one that paused the game.
-void sndSystem::specialPause() {
-    if (!m_paused) {
-        pause(false);
-        m_specialPaused = true;
-    }
-    if (m_hbmState != 1) {
-        m_bgmHandle.Pause(true, 0);
-    }
 }
 
 void sndSystem::specialResume() {
@@ -1684,7 +1687,7 @@ int sndSystem::getPlayQueIndex(SndID sndID, u32 kind) {
 // ---- data ----
 
 // HYPOTHESIS: untyped placeholders for the zero-initialized .bss of this unit, sizes and order from the original layout.
-unsigned char lbl_80497F00[0x5d00] __attribute__((aligned(8))) = { 0 };
+unsigned char lbl_80497F00[0x5d00] __attribute__((aligned(32))) = { 0 };
 
 // Sound-system globals (sbss 0x805A01D0): the singleton and the SE handle id sequence.
 sndSystem* g_sndSystem;
