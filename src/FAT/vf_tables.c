@@ -6,12 +6,7 @@
 
 // File name classification and the reserved entries for FAT12, FAT16 and FAT32.
 const u8 lbl_80416950[96] = {
-    1, 3, 0, 3, 3, 3, 3, 3, 3, 3, 0, 1, 1, 3, 3, 0,
-    3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 1, 0, 1, 0, 0,
-    3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-    3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 1, 3, 3,
-    3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-    3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 3, 3, 0,
+#include <FAT/pf_valid_fn_char.inc>
 };
 const PF_FAT_VALUES lbl_804169B0[3] = {
     { 0xff7, 0xff8, 0xfff, 0xf00, 0xfff },

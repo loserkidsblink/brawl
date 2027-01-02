@@ -107,6 +107,11 @@ s32 VFipf_w_strncmp(const u16* s1, const u16* s2, u32 length) {
     return 0;
 }
 
+// As in revolution/VF/pf_code.c, the file name classes accompany the two width helpers.
+const u8 pf_valid_fn_char[96] = {
+#include <FAT/pf_valid_fn_char.inc>
+};
+
 // HYPOTHESIS: no name evidence for these two, they pack/unpack a u32 as two u16 halves
 s32 fn_803D6598(s16 oem_width, s16 uni_width) {
     return (oem_width << 16) + uni_width;

@@ -47,7 +47,7 @@ PF2_VOLUME* PFVOL_GetCurrentVolume(void);
 s32 VFipf_toupper(s32 c);
 u16 VFiPF_GET_LE_U16(const u8* src);
 
-extern const u8 lbl_8041B080[];
+extern const u8 pf_valid_fn_char[96];
 
 u32 fn_803E6480(u16 c_name, PF_FILE_NAME_ITER* p_name, u16 c_pat, PF_STR* p_pattern, u32 is_long_name);
 
@@ -281,7 +281,7 @@ u16 fn_803E612C(struct PF_STR* p_pattern, u32 is_long_name) {
             pattern[1] = *p_pattern->p_head++;
             twc = ((u8)pattern[0] << 8) + (u8)pattern[1];
         } else {
-            if ((lbl_805644C0.unk38 & 0x10000) || (u8)pattern[0] >= 0x80 || ((u8)pattern[0] >= 0x20 && (lbl_8041B080[(u8)pattern[0] - 0x20] & 2))) {
+            if ((lbl_805644C0.unk38 & 0x10000) || (u8)pattern[0] >= 0x80 || ((u8)pattern[0] >= 0x20 && (pf_valid_fn_char[(u8)pattern[0] - 0x20] & 2))) {
                 twc = pattern[0];
             } else {
                 twc = '_';
@@ -308,7 +308,7 @@ u16 fn_803E612C(struct PF_STR* p_pattern, u32 is_long_name) {
             if (lbl_805644C0.is_oem_mb_char(wc >> 8, 1) != 0) {
                 twc = wc;
             } else {
-                if ((lbl_805644C0.unk38 & 0x10000) || (u8)pattern[0] >= 0x80 || ((u8)pattern[0] >= 0x20 && (lbl_8041B080[(u8)pattern[0] - 0x20] & 2))) {
+                if ((lbl_805644C0.unk38 & 0x10000) || (u8)pattern[0] >= 0x80 || ((u8)pattern[0] >= 0x20 && (pf_valid_fn_char[(u8)pattern[0] - 0x20] & 2))) {
                 twc = pattern[0];
             } else {
                 twc = '_';
@@ -555,7 +555,7 @@ s32 fn_803E6EA0(struct PF_STR* p_str, u32 wildcard) {
                 }
 
                 if ((lbl_805644C0.unk38 & 0x10000) == 0) {
-                    if (code_mode == 1 && (u8)*p_str->p_tail < 0x80 && ((u8)*p_str->p_tail < 0x20 || (lbl_8041B080[(u8)*p_str->p_tail - 0x20] & 1) == 0)) {
+                    if (code_mode == 1 && (u8)*p_str->p_tail < 0x80 && ((u8)*p_str->p_tail < 0x20 || (pf_valid_fn_char[(u8)*p_str->p_tail - 0x20] & 1) == 0)) {
                         goto check_wildcard;
                     } else if (code_mode == 2) {
                         u16 bVar1 = (u64)(((u8)p_str->p_tail[0] << 8) + (u8)p_str->p_tail[1]);
@@ -565,7 +565,7 @@ s32 fn_803E6EA0(struct PF_STR* p_str, u32 wildcard) {
                             s32 bVar2 = 0;
 
                             if ((u8)bVar1 >= 0x20 && ((u8)bVar1 & 0xFF00) == 0) {
-                                if ((lbl_8041B080[(u8)((u8)bVar1 - 0x20)] & 1) != 0) {
+                                if ((pf_valid_fn_char[(u8)((u8)bVar1 - 0x20)] & 1) != 0) {
                                     bVar2 = 1;
                                 }
                             }
@@ -943,7 +943,7 @@ int fn_803E7E14(s8* pDest, struct PF_STR* p_pattern) {
                             last_width = 1;
                         }
 
-                        if ((lbl_805644C0.unk38 & 0x10000) || (u8)p_cur_src[src_pos] >= 0x80 || ((u8)p_cur_src[src_pos] >= 0x20 && (lbl_8041B080[(u8)p_cur_src[src_pos] - 0x20] & 2))) {
+                        if ((lbl_805644C0.unk38 & 0x10000) || (u8)p_cur_src[src_pos] >= 0x80 || ((u8)p_cur_src[src_pos] >= 0x20 && (pf_valid_fn_char[(u8)p_cur_src[src_pos] - 0x20] & 2))) {
                             pDest[dst_pos] = VFipf_toupper(p_cur_src[src_pos]);
                             dst_pos++;
                             (*p_name_cnt)++;

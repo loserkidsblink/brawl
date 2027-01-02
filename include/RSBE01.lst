@@ -12644,6 +12644,7 @@ CC008000:WGPIPE
 80415D50:gsSSLCipherSuites
 80415D60:gsSslRsaOid
 80416800:nhttpMultipartBound
+8041B080:pf_valid_fn_char
 8041F3E8:__ptmf_null
 8041F460:__constants
 8041F4E8:fix_pool_sizes
