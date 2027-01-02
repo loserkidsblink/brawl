@@ -1,3 +1,4 @@
+#define GF_AREA_EVENT_RECIVER_PURE // BYTES: this unit owns the gfAreaEventReciver vtable at .data+0x15758
 #define SO_AREA_MODULE_IMPL_FULL
 #define SO_SITUATION_OBSERVER_CTOR_INLINE
 #include <so/area/so_area_module_impl.h>
@@ -53,6 +54,53 @@ soAreaModuleImpl::~soAreaModuleImpl() {
     clean();
 }
 
+// TODO: clean up, give variables real names
+namespace jj_A38D8 {
+typedef unsigned char u8;
+
+struct Arr {
+    virtual void isNull() const;
+    virtual int* at(int i);
+    virtual int* atC(int i) const;
+    virtual int size() const;
+    virtual void v18();
+    virtual void v1C();
+    virtual void v20();
+    virtual void v24();
+    virtual void clear();
+};
+
+struct Self {
+    char pad[0x30];
+    Arr* a;
+    Arr* b;
+    void* unk38;
+    Arr* c;
+    char pad40[5];
+    u8 flag80 : 1;
+    u8 flag40 : 1;
+    u8 flags : 6;
+};
+
+extern "C" void destroy__14soAreaInstanceFv(int*);
+
+extern "C" void clean__16soAreaModuleImplFv(Self* self) {
+    int n = self->a->size();
+    for (int i = 0; i < n; ++i)
+        destroy__14soAreaInstanceFv(self->a->at(i));
+
+    self->a->clear();
+    self->b->clear();
+
+    n = self->c->size();
+    for (int j = 0; j < n; ++j)
+        *self->c->at(j) = -1;
+
+    self->flag40 = 1;
+    self->flag80 = 0;
+}
+}
+
 void soAreaModuleImpl::setup(soSet<soAreaData>* dataSet) {
     int i;
     int num = dataSet->size();
@@ -101,239 +149,6 @@ void soAreaModuleImpl::addArea(soSet<soAreaData>* dataSet) {
     for (int j = 0; j < windNum; j++) {
         m_areaWindArray->at(j).m_areaIndex = -1;
     }
-}
-
-void soAreaModuleImpl::enableArea(int index, bool enable, int frame) {
-    if (index == -1) {
-        int num = m_areaInstanceArray->size();
-        for (int i = 0; i < num; i++) {
-            if (m_areaInstanceArray->at(i).m_isCreated) {
-                enableArea(i, enable, frame);
-            }
-        }
-    } else {
-        m_areaInstanceArray->at(index).enable(enable, frame);
-        if (!enable) {
-            if (m_enviromentElementChecker->isEnable() == true &&
-                m_enviromentElementChecker->isWaterAreaIndex(index) == true) {
-                m_enviromentElementChecker->clearWaterInfo();
-            }
-        }
-    }
-}
-
-void soAreaModuleImpl::resetArea(int index) {
-    if (index == -1) {
-        int num = m_areaInstanceArray->size();
-        for (int i = 0; i < num; i++) {
-            if (m_areaInstanceArray->at(i).m_isCreated) {
-                m_areaInstanceArray->at(i).reset(m_moduleAccesser);
-            }
-        }
-    } else {
-        m_areaInstanceArray->at(index).reset(m_moduleAccesser);
-    }
-}
-
-void soAreaModuleImpl::setAreaShape(u32 index, Vec2f* pos, Vec2f* range) {
-    m_areaInstanceArray->at(index).setShape(*pos, *range);
-}
-
-void soAreaModuleImpl::setAreaShape(u32 index, Vec2f* pos, float radius) {
-    m_areaInstanceArray->at(index).setShape(*pos, radius);
-}
-
-void soAreaModuleImpl::setCenterX0(u32 index, bool centerX0) {
-    m_areaInstanceArray->at(index).m_isCenterX0 = centerX0;
-}
-
-void soAreaModuleImpl::createWind(u32 windIndex, u32 areaIndex, stMovementData* data) {
-    soAreaInstance& inst = m_areaInstanceArray->at(areaIndex);
-    if (inst.getGroup() == gfArea::Stage_Group_Space_Wind) {
-        inst.unsetWind();
-        inst.setWind(*data);
-        enableArea(areaIndex, true, -1);
-        m_areaWindArray->at(windIndex).m_areaIndex = areaIndex;
-    }
-}
-
-void soAreaModuleImpl::deactivate() {
-    setWhole(false);
-    int num = m_areaInstanceArray->size();
-    for (int i = 0; i < num; i++) {
-        if (m_areaInstanceArray->at(i).m_isCreated) {
-            m_areaInstanceArray->at(i).deactivate();
-        }
-    }
-}
-
-void soAreaModuleImpl::setWhole(bool isWhole) {
-    if (m_isWhole != isWhole) {
-        int num = m_areaInstanceArray->size();
-        for (int i = 0; i < num; i++) {
-            if (m_areaInstanceArray->at(i).m_isCreated) {
-                m_areaInstanceArray->at(i).setWhole(isWhole);
-            }
-        }
-        m_isWhole = isWhole;
-        m_areaContactLogArray->clear();
-        m_enviromentElementChecker->clear();
-    }
-}
-
-void soAreaModuleImpl::clearLog() {
-    m_areaContactLogArray->clear();
-}
-
-void soAreaModuleImpl::check() {
-    if (m_enviromentElementChecker->isEnable() == true) {
-        m_enviromentElementChecker->clear();
-        m_enviromentElementChecker->check(m_moduleAccesser);
-    }
-}
-
-bool soAreaModuleImpl::isEnableArea(int index) {
-    if (index < 0 || index >= m_areaInstanceArray->size()) {
-        return false;
-    }
-    return m_areaInstanceArray->at(index).m_isEnable;
-}
-
-void soAreaModuleImpl::setAreaTargetGroupMask(u32 index, u32 mask) {
-    m_areaInstanceArray->at(index).setCheckTargetGroup(mask);
-}
-
-void soAreaModuleImpl::setAreaTargetLocalGroupMask(u32 index, u32 mask) {
-    m_areaInstanceArray->at(index).setCheckTargetLocalGroup(mask);
-}
-
-void soAreaModuleImpl::setAreaShapeType(u32 index, soAreaInstance::ShapeType shapeType) {
-    m_areaInstanceArray->at(index).setShapeType(shapeType);
-}
-
-void soAreaModuleImpl::setAreaDbgColor(u32 index, GXColor color) {}
-
-int soAreaModuleImpl::getAreaId(u32 index) const {
-    return m_areaInstanceArray->at(index).getId();
-}
-
-bool soAreaModuleImpl::isExistAreaInstance(int index) {
-    if (index < 0 || index >= m_areaInstanceArray->size()) {
-        return false;
-    }
-    return m_areaInstanceArray->at(index).m_area != NULL;
-}
-
-gfArea* soAreaModuleImpl::getAreaInstance(u32 index) const {
-    return m_areaInstanceArray->at(index).m_area;
-}
-
-int soAreaModuleImpl::getAreaIndexFromId(int id) {
-    int num = m_areaInstanceArray->size();
-    for (int i = 0; i < num; i++) {
-        if (id == m_areaInstanceArray->at(i).getId()) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-s32 soAreaModuleImpl::getContactLogCount() {
-    return m_areaContactLogArray->size();
-}
-
-soAreaContactLog* soAreaModuleImpl::getContactLog(s32 index) {
-    return &m_areaContactLogArray->at(index);
-}
-
-u32 soAreaModuleImpl::getAreaContactCount(int areaId) {
-    if (areaId == -1) {
-        return m_areaContactLogArray->size();
-    }
-    u32 count = 0;
-    int num = m_areaContactLogArray->size();
-    for (int i = 0; i < num; i++) {
-        if (areaId == m_areaContactLogArray->at(i).m_area) {
-            count++;
-        }
-    }
-    return count;
-}
-
-soAreaContactLog* soAreaModuleImpl::getAreaContactLog(int areaId, int index) {
-    if (areaId == -1) {
-        return &m_areaContactLogArray->at(index);
-    }
-    int count = 0;
-    int num = m_areaContactLogArray->size();
-    for (int i = 0; i < num; i++) {
-        if (areaId == m_areaContactLogArray->at(i).m_area) {
-            if (count == index) {
-                return &m_areaContactLogArray->at(i);
-            }
-            count++;
-        }
-    }
-    return NULL;
-}
-
-bool soAreaModuleImpl::isObserv(char unk1) {
-    return unk1 == 0x14;
-}
-
-void soAreaModuleImpl::setLogOverThrough(bool logOverThrough) {
-    m_logOverThrough = logOverThrough;
-}
-
-soAreaEnviromentElementChecker* soAreaModuleImpl::getEnviromentElementChecker() {
-    return m_enviromentElementChecker;
-}
-
-// TODO: clean up, give variables real names
-namespace jj_A38D8 {
-typedef unsigned char u8;
-
-struct Arr {
-    virtual void isNull() const;
-    virtual int* at(int i);
-    virtual int* atC(int i) const;
-    virtual int size() const;
-    virtual void v18();
-    virtual void v1C();
-    virtual void v20();
-    virtual void v24();
-    virtual void clear();
-};
-
-struct Self {
-    char pad[0x30];
-    Arr* a;
-    Arr* b;
-    void* unk38;
-    Arr* c;
-    char pad40[5];
-    u8 flag80 : 1;
-    u8 flag40 : 1;
-    u8 flags : 6;
-};
-
-extern "C" void destroy__14soAreaInstanceFv(int*);
-
-extern "C" void clean__16soAreaModuleImplFv(Self* self) {
-    int n = self->a->size();
-    for (int i = 0; i < n; ++i)
-        destroy__14soAreaInstanceFv(self->a->at(i));
-
-    self->a->clear();
-    self->b->clear();
-
-    n = self->c->size();
-    for (int j = 0; j < n; ++j)
-        *self->c->at(j) = -1;
-
-    self->flag40 = 1;
-    self->flag80 = 0;
-}
 }
 
 // TODO: clean up, give variables real names
@@ -432,6 +247,30 @@ extern "C" void activate__16soAreaModuleImplFi(Self* self, s32 arg) {
 }
 }
 
+void soAreaModuleImpl::deactivate() {
+    setWhole(false);
+    int num = m_areaInstanceArray->size();
+    for (int i = 0; i < num; i++) {
+        if (m_areaInstanceArray->at(i).m_isCreated) {
+            m_areaInstanceArray->at(i).deactivate();
+        }
+    }
+}
+
+void soAreaModuleImpl::setWhole(bool isWhole) {
+    if (m_isWhole != isWhole) {
+        int num = m_areaInstanceArray->size();
+        for (int i = 0; i < num; i++) {
+            if (m_areaInstanceArray->at(i).m_isCreated) {
+                m_areaInstanceArray->at(i).setWhole(isWhole);
+            }
+        }
+        m_isWhole = isWhole;
+        m_areaContactLogArray->clear();
+        m_enviromentElementChecker->clear();
+    }
+}
+
 // TODO: clean up, give variables real names
 namespace jj_A403C {
 extern "C" void update__14soAreaInstanceFP16soModuleAccesserb(int, int, int);
@@ -480,83 +319,8 @@ extern "C" void update__16soAreaModuleImplFv(Owner* self) {
 }
 }
 
-// TODO: clean up, give variables real names
-namespace jj_A4340 {
-class IBase {
-public:
-    virtual void v0();
-    virtual void v1();
-    virtual void v2();
-    virtual void v3();
-};
-
-class Holder {
-public:
-    u8 m_pad[0x30];
-    IBase* m_obj;
-};
-
-extern "C" void getGroup__14soAreaInstanceFv();
-
-extern "C" void getGroup__16soAreaModuleImplFUl(Holder* p) {
-    p->m_obj->v1();
-    getGroup__14soAreaInstanceFv();
-}
-}
-
-
-void soAreaModuleImpl::eraseWind(int windIndex) {
-    if (windIndex < 0) {
-        int num = m_areaWindArray->size();
-        for (int i = 0; i < num; i++) {
-            int areaIndex = m_areaWindArray->at(i).m_areaIndex;
-            if (areaIndex != -1) {
-                m_areaInstanceArray->at(areaIndex).unsetWind();
-                enableArea(areaIndex, false, -1);
-                m_areaWindArray->at(i).m_areaIndex = -1;
-            }
-        }
-    } else {
-        int areaIndex = m_areaWindArray->at(windIndex).m_areaIndex;
-        if (areaIndex != -1) {
-            m_areaInstanceArray->at(areaIndex).unsetWind();
-            enableArea(areaIndex, false, -1);
-            soAreaWind& w = m_areaWindArray->at(windIndex);
-            w.m_areaIndex = -1;
-        }
-    }
-}
-
-void soAreaModuleImpl::notifyEventChangeStatus(int statusKind, int prevStatusKind, const soStatusData* statusData, soModuleAccesser* moduleAccesser) {
-    soAreaInstance* inst;
-    int num = m_areaInstanceArray->size();
-    for (int i = 0; i < num; i++) {
-        inst = &m_areaInstanceArray->at(i);
-        if (inst->m_isCreated && inst->isFlags(soAreaData::SHAPE_MASK_STATUS_DISABLE)) {
-            enableArea(i, false, -1);
-        } else if (inst->m_isCreated && inst->isFlags(soAreaData::SHAPE_MASK_STATUS_ENABLE)) {
-            enableArea(i, true, -1);
-        }
-        inst->m_isCenterX0 = false;
-    }
-    eraseWind(-1);
-    setWhole(true);
-}
-
-void soAreaModuleImpl::notifyEventChangeSituation(SituationKind kind, SituationKind prevKind, soModuleAccesser* moduleAccesser) {
-    soAreaInstance* inst;
-    int num = m_areaInstanceArray->size();
-    for (int i = 0; i < num; i++) {
-        inst = &m_areaInstanceArray->at(i);
-        if (inst->m_isCreated) {
-            if (inst->isFlags(soAreaData::SHAPE_MASK_ENABLE_SITUATION_GROUND)) {
-                enableArea(i, kind == 0, -1);
-            }
-            if (inst->isFlags(soAreaData::SHAPE_MASK_ENABLE_SITUATION_AIR)) {
-                enableArea(i, kind == 2, -1);
-            }
-        }
-    }
+void soAreaModuleImpl::clearLog() {
+    m_areaContactLogArray->clear();
 }
 
 // HYPOTHESIS: clamp helper inlined into reciveEvent; name invented.
@@ -601,6 +365,230 @@ void soAreaModuleImpl::reciveEvent(const gfArea* area, const gfArea* other) {
     }
 }
 #pragma pop
+
+void soAreaModuleImpl::check() {
+    if (m_enviromentElementChecker->isEnable() == true) {
+        m_enviromentElementChecker->clear();
+        m_enviromentElementChecker->check(m_moduleAccesser);
+    }
+}
+
+// TODO: clean up, give variables real names
+namespace jj_A4340 {
+class IBase {
+public:
+    virtual void v0();
+    virtual void v1();
+    virtual void v2();
+    virtual void v3();
+};
+
+class Holder {
+public:
+    u8 m_pad[0x30];
+    IBase* m_obj;
+};
+
+extern "C" void getGroup__14soAreaInstanceFv();
+
+extern "C" void getGroup__16soAreaModuleImplFUl(Holder* p) {
+    p->m_obj->v1();
+    getGroup__14soAreaInstanceFv();
+}
+}
+
+void soAreaModuleImpl::enableArea(int index, bool enable, int frame) {
+    if (index == -1) {
+        int num = m_areaInstanceArray->size();
+        for (int i = 0; i < num; i++) {
+            if (m_areaInstanceArray->at(i).m_isCreated) {
+                enableArea(i, enable, frame);
+            }
+        }
+    } else {
+        m_areaInstanceArray->at(index).enable(enable, frame);
+        if (!enable) {
+            if (m_enviromentElementChecker->isEnable() == true &&
+                m_enviromentElementChecker->isWaterAreaIndex(index) == true) {
+                m_enviromentElementChecker->clearWaterInfo();
+            }
+        }
+    }
+}
+
+bool soAreaModuleImpl::isEnableArea(int index) {
+    if (index < 0 || index >= m_areaInstanceArray->size()) {
+        return false;
+    }
+    return m_areaInstanceArray->at(index).m_isEnable;
+}
+
+void soAreaModuleImpl::resetArea(int index) {
+    if (index == -1) {
+        int num = m_areaInstanceArray->size();
+        for (int i = 0; i < num; i++) {
+            if (m_areaInstanceArray->at(i).m_isCreated) {
+                m_areaInstanceArray->at(i).reset(m_moduleAccesser);
+            }
+        }
+    } else {
+        m_areaInstanceArray->at(index).reset(m_moduleAccesser);
+    }
+}
+
+void soAreaModuleImpl::setAreaTargetGroupMask(u32 index, u32 mask) {
+    m_areaInstanceArray->at(index).setCheckTargetGroup(mask);
+}
+
+void soAreaModuleImpl::setAreaTargetLocalGroupMask(u32 index, u32 mask) {
+    m_areaInstanceArray->at(index).setCheckTargetLocalGroup(mask);
+}
+
+void soAreaModuleImpl::setAreaShape(u32 index, Vec2f* pos, Vec2f* range) {
+    m_areaInstanceArray->at(index).setShape(*pos, *range);
+}
+
+void soAreaModuleImpl::setAreaShape(u32 index, Vec2f* pos, float radius) {
+    m_areaInstanceArray->at(index).setShape(*pos, radius);
+}
+
+void soAreaModuleImpl::setAreaShapeType(u32 index, soAreaInstance::ShapeType shapeType) {
+    m_areaInstanceArray->at(index).setShapeType(shapeType);
+}
+
+void soAreaModuleImpl::setCenterX0(u32 index, bool centerX0) {
+    m_areaInstanceArray->at(index).m_isCenterX0 = centerX0;
+}
+
+void soAreaModuleImpl::setAreaDbgColor(u32 index, GXColor color) {}
+
+int soAreaModuleImpl::getAreaId(u32 index) const {
+    return m_areaInstanceArray->at(index).getId();
+}
+
+bool soAreaModuleImpl::isExistAreaInstance(int index) {
+    if (index < 0 || index >= m_areaInstanceArray->size()) {
+        return false;
+    }
+    return m_areaInstanceArray->at(index).m_area != NULL;
+}
+
+gfArea* soAreaModuleImpl::getAreaInstance(u32 index) const {
+    return m_areaInstanceArray->at(index).m_area;
+}
+
+int soAreaModuleImpl::getAreaIndexFromId(int id) {
+    int num = m_areaInstanceArray->size();
+    for (int i = 0; i < num; i++) {
+        if (id == m_areaInstanceArray->at(i).getId()) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+s32 soAreaModuleImpl::getContactLogCount() {
+    return m_areaContactLogArray->size();
+}
+
+soAreaContactLog* soAreaModuleImpl::getContactLog(s32 index) {
+    return &m_areaContactLogArray->at(index);
+}
+
+u32 soAreaModuleImpl::getAreaContactCount(int areaId) {
+    if (areaId == -1) {
+        return m_areaContactLogArray->size();
+    }
+    u32 count = 0;
+    int num = m_areaContactLogArray->size();
+    for (int i = 0; i < num; i++) {
+        if (areaId == m_areaContactLogArray->at(i).m_area) {
+            count++;
+        }
+    }
+    return count;
+}
+
+soAreaContactLog* soAreaModuleImpl::getAreaContactLog(int areaId, int index) {
+    if (areaId == -1) {
+        return &m_areaContactLogArray->at(index);
+    }
+    int count = 0;
+    int num = m_areaContactLogArray->size();
+    for (int i = 0; i < num; i++) {
+        if (areaId == m_areaContactLogArray->at(i).m_area) {
+            if (count == index) {
+                return &m_areaContactLogArray->at(i);
+            }
+            count++;
+        }
+    }
+    return NULL;
+}
+
+void soAreaModuleImpl::notifyEventChangeStatus(int statusKind, int prevStatusKind, const soStatusData* statusData, soModuleAccesser* moduleAccesser) {
+    soAreaInstance* inst;
+    int num = m_areaInstanceArray->size();
+    for (int i = 0; i < num; i++) {
+        inst = &m_areaInstanceArray->at(i);
+        if (inst->m_isCreated && inst->isFlags(soAreaData::SHAPE_MASK_STATUS_DISABLE)) {
+            enableArea(i, false, -1);
+        } else if (inst->m_isCreated && inst->isFlags(soAreaData::SHAPE_MASK_STATUS_ENABLE)) {
+            enableArea(i, true, -1);
+        }
+        inst->m_isCenterX0 = false;
+    }
+    eraseWind(-1);
+    setWhole(true);
+}
+
+void soAreaModuleImpl::notifyEventChangeSituation(SituationKind kind, SituationKind prevKind, soModuleAccesser* moduleAccesser) {
+    soAreaInstance* inst;
+    int num = m_areaInstanceArray->size();
+    for (int i = 0; i < num; i++) {
+        inst = &m_areaInstanceArray->at(i);
+        if (inst->m_isCreated) {
+            if (inst->isFlags(soAreaData::SHAPE_MASK_ENABLE_SITUATION_GROUND)) {
+                enableArea(i, kind == 0, -1);
+            }
+            if (inst->isFlags(soAreaData::SHAPE_MASK_ENABLE_SITUATION_AIR)) {
+                enableArea(i, kind == 2, -1);
+            }
+        }
+    }
+}
+
+void soAreaModuleImpl::createWind(u32 windIndex, u32 areaIndex, stMovementData* data) {
+    soAreaInstance& inst = m_areaInstanceArray->at(areaIndex);
+    if (inst.getGroup() == gfArea::Stage_Group_Space_Wind) {
+        inst.unsetWind();
+        inst.setWind(*data);
+        enableArea(areaIndex, true, -1);
+        m_areaWindArray->at(windIndex).m_areaIndex = areaIndex;
+    }
+}
+
+void soAreaModuleImpl::eraseWind(int windIndex) {
+    if (windIndex < 0) {
+        int num = m_areaWindArray->size();
+        for (int i = 0; i < num; i++) {
+            int areaIndex = m_areaWindArray->at(i).m_areaIndex;
+            if (areaIndex != -1) {
+                m_areaInstanceArray->at(areaIndex).unsetWind();
+                enableArea(areaIndex, false, -1);
+                m_areaWindArray->at(i).m_areaIndex = -1;
+            }
+        }
+    } else {
+        int areaIndex = m_areaWindArray->at(windIndex).m_areaIndex;
+        if (areaIndex != -1) {
+            m_areaInstanceArray->at(areaIndex).unsetWind();
+            enableArea(areaIndex, false, -1);
+            soAreaWind& w = m_areaWindArray->at(windIndex);
+            w.m_areaIndex = -1;
+        }
+    }
+}
 
 bool soAreaModuleImpl::notifyEventAnimCmd(acAnimCmd* acmd, soModuleAccesser* moduleAccesser, soAnimCmdEventS32 unk3) {
     s8 group = acmd->getGroup();
@@ -913,4 +901,16 @@ bool soAreaModuleImpl::notifyEventAnimCmd(acAnimCmd* acmd, soModuleAccesser* mod
     default:
         return false;
     }
+}
+
+bool soAreaModuleImpl::isObserv(char unk1) {
+    return unk1 == 0x14;
+}
+
+void soAreaModuleImpl::setLogOverThrough(bool logOverThrough) {
+    m_logOverThrough = logOverThrough;
+}
+
+soAreaEnviromentElementChecker* soAreaModuleImpl::getEnviromentElementChecker() {
+    return m_enviromentElementChecker;
 }

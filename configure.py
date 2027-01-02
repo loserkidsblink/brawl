@@ -3735,7 +3735,7 @@ config.libs = [
             Object(Matching, "mo_melee/sora_melee/so/so_array_vector_destructor_soCollisionShieldPart_9.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/so_array_vector_destructor_soControllerImpl_10.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/so_array_vector_destructor_soControllerImpl_1.cpp"),
-            Object(NonMatching, "mo_melee/sora_melee/so/area/so_area_module_impl.cpp"),
+            Object(Matching, "mo_melee/sora_melee/so/area/so_area_module_impl.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/area/so_area_instance.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/area/so_area_enviroment_element_checker_impl.cpp"),
             Object(Matching, "mo_melee/sora_melee/so/territory/so_territory_module_impl.cpp"),
