@@ -149,6 +149,7 @@ public:
     int findNextCharCursorPos(int player, int pos);
     int findLocateCursorPosX(int player, int team, int row, int column);
     muAdvSelchrCTask();
+    virtual ~muAdvSelchrCTask();
     // HYPOTHESIS: the model descriptors share the type B menu layout.
     void createObjResFile(const void* modelData, int count, nw4r::g3d::ResFile* resFile);
     // HYPOTHESIS: the parameter block is seven words; both heaps are passed to initialization.

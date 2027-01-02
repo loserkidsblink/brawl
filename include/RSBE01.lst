@@ -46927,8 +46927,11 @@ CC008000:WGPIPE
 40,1,3DDE4:setVolume__8adVisualFi
 40,1,3DDEC:create__16muAdvSelchrCTaskFPCUlQ25Heaps8HeapTypeUl
 40,1,3DE68:__ct__16muAdvSelchrCTaskFv
+40,1,3E188:__ct__Q216muAdvSelchrCTask10FileHandleFv
+40,1,3E194:__dt__Q216muAdvSelchrCTask10FileHandleFv
 40,1,3E1EC:__ct__Q216muAdvSelchrCTask10PlayerWorkFv
 40,1,3E220:__dt__Q216muAdvSelchrCTask10PlayerWorkFv
+40,1,3E260:__dt__16muAdvSelchrCTaskFv
 40,1,3E418:initProc__16muAdvSelchrCTaskFPCUlQ25Heaps8HeapTypeUl
 40,1,3E58C:restoreResult__16muAdvSelchrCTaskFv
 40,1,3E6A8:setMenuData__16muAdvSelchrCTaskFPCUl
@@ -46963,6 +46966,7 @@ CC008000:WGPIPE
 40,1,40AB0:selCharMain__16muAdvSelchrCTaskFi
 40,1,41250:getDirButtonRepeat__16muAdvSelchrCTaskFi
 40,1,41260:getCharCursorPos__16muAdvSelchrCTaskFi
+40,1,41270:getInstance__9sndSystemFv
 40,1,4127C:setCharCursorPos__16muAdvSelchrCTaskFii
 40,1,4128C:__as__11gfPadStatusFRC11gfPadStatus
 40,1,41478:storeResult__16muAdvSelchrCTaskFv
@@ -47343,6 +47347,8 @@ CC008000:WGPIPE
 40,5,179F0:__RTTI__16grAdventureFinal
 40,5,17A04:__vt__8adVisual
 40,5,17A80:__RTTI__8adVisual
+40,5,17CFC:__vt__16muAdvSelchrCTask
+40,5,17D80:__RTTI__16muAdvSelchrCTask
 40,5,18020:__vt__13muAdvLoadTask
 40,5,180E8:__RTTI__13muAdvLoadTask
 40,5,180F0:__vt__13muAdvSaveTask
