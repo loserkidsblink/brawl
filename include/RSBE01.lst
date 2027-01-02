@@ -13027,6 +13027,7 @@ CC008000:WGPIPE
 80486CE8:__vt__11hkListAgent
 80486D28:__vt__41hkSymmetricAgent<21hkMultiRayConvexAgent>
 80486D64:__vt__21hkMultiRayConvexAgent
+80486DA0:begin__40hkMultiRayTimer<21hkMultiRayConvexAgent>
 80486DB0:__vt__38hkSymmetricAgent<18hkMultiSphereAgent>
 80486DEC:__vt__18hkMultiSphereAgent
 80486E28:__vt__56hkSymmetricAgentLinearCast<26hkMultiSphereTriangleAgent>
@@ -13585,6 +13586,7 @@ CC008000:WGPIPE
 8059EDE0:bte_hcisu_cfg
 8059EF40:g_hkMalloc
 8059EF44:g_hkFree
+8059EF88:end__40hkMultiRayTimer<21hkMultiRayConvexAgent>
 8059EFA8:hkConvexShapeDefaultRadius
 8059EFB0:s_virtualTesselationParameter__15hkCylinderShape
 8059EFB4:s_virtualTesselationParameterInv__15hkCylinderShape

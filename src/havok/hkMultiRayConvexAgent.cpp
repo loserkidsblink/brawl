@@ -187,10 +187,16 @@ void hkMultiRayConvexAgent::staticGetPenetrations(const hkCdBody& unk0, const hk
     HK_TIMER_END();
 }
 
-// The timer names of processCollision sit in .data/.sdata, outside the unit's string pool.
-// HYPOTHESIS: the function was built with writable strings (it is the only one here that uses them).
-extern "C" char lbl_80486DA0[]; // "TtmultiRay-cvx"
-extern "C" char lbl_8059EF88[3]; // "Et"
+// MATCH-ONLY: As in hkWorld's watchdog, this timer has writable names
+// after the vtables, separate from the names in the read-only pool.
+template <class Agent>
+struct hkMultiRayTimer {
+    static char begin[];
+    static char end[];
+};
+template <class Agent> char hkMultiRayTimer<Agent>::begin[] = "TtmultiRay-cvx";
+template <class Agent> char hkMultiRayTimer<Agent>::end[] = "Et";
+typedef hkMultiRayTimer<hkMultiRayConvexAgent> RayTimer;
 
 // Casts every ray against the convex shape. A hit becomes a contact point in world space (the distance is the part
 // of the ray beyond the hit, offset by the shape's penetration distance) that keeps the ray's contact point id,
@@ -203,7 +209,7 @@ static inline hkProcessCdPoint* getFirstFreePoint(const hkProcessCollisionOutput
     return output.m_firstFreeContactPoint;
 }
 void hkMultiRayConvexAgent::processCollision(const hkCdBody& bodyA, const hkCdBody& bodyB, hkProcessCollisionInput& input, void* out) {
-    HK_MONITOR_TIMER_COMMAND_END_FIRST(lbl_80486DA0);
+    HK_MONITOR_TIMER_COMMAND_END_FIRST(RayTimer::begin);
     hkProcessCollisionOutput& output = *(hkProcessCollisionOutput*)out;
     const hkMultiRayShape* shape = (const hkMultiRayShape*)bodyA.m_shape;
     const hkShape* convex = bodyB.m_shape;
@@ -247,6 +253,6 @@ void hkMultiRayConvexAgent::processCollision(const hkCdBody& bodyA, const hkCdBo
             }
         }
     }
-    HK_MONITOR_TIMER_COMMAND_DECL(lbl_8059EF88);
+    HK_MONITOR_TIMER_COMMAND_DECL(RayTimer::end);
 }
 #pragma pop
