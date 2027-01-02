@@ -665,7 +665,9 @@ static inline void nameUTF8(GameGlobal* global, int index, char* dst) {
 }
 
 static inline void gmResetBit(u32* bits, int bit) {
-    bits[bit / 32] &= ~(1 << (bit % 32));
+    int word = bit / 32;
+    u32 old = bits[word];
+    bits[word] = old & ~(1 << (bit % 32));
 }
 
 // HYPOTHESIS: every hidden fighter has three bits; this is the number of its first one.
@@ -1286,7 +1288,8 @@ void GameGlobal::setSaveData(const void* data) {
 
     // the "has been seen" bit of every hidden fighter starts clear
     for (int i = 0; i < 14; i++) {
-        gmResetBit(g_GameGlobal->getCharaAppFlag(), getCharaSeenBit(i));
+        u32* bits = g_GameGlobal->getCharaAppFlag();
+        gmResetBit(bits, getCharaSeenBit(i));
     }
 }
 
