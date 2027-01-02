@@ -14,7 +14,7 @@ extern void* DWCi_GsMalloc(u32 size);
 extern void DWCi_GsFree(void* allocation);
 extern void* DWCi_GsRealloc(void* allocation, u32 size);
 extern void* DWCi_GsMemalign(int alignment, u32 size);
-extern char lbl_80535BE0[];
+extern char gcd_gamename[256];
 extern char StatsServerHostname[64];
 extern u32 lbl_805A0F50;
 
@@ -24,7 +24,7 @@ s32 DWC_Init(int mode, const char* gameName, u32 gamecode, DWCAlloc alloc, DWCFr
     DWCi_Auth_InitInterface(mode);
     lbl_805A0F50 = gamecode;
     gsiMemoryCallbacksSet(DWCi_GsMalloc, DWCi_GsFree, DWCi_GsRealloc, DWCi_GsMemalign);
-    strcpy(lbl_80535BE0, gameName);
+    strcpy(gcd_gamename, gameName);
     if (mode == 0) strcpy(StatsServerHostname, "sdkdev.gamespy.com");
     fn_8034F020(1);
     DWCi_Np_GetConsoleId();

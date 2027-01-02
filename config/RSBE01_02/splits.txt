@@ -5408,7 +5408,7 @@ GameSpy/gstats/gbucket.c:
 GameSpy/gstats/gstats.c:
 	.text       start:0x80383470 end:0x80385558
 	.data       start:0x804909A0 end:0x80490BF8
-	.bss        start:0x80535DE0 end:0x80535FE0
+	.bss        start:0x80535BE0 end:0x80535FE0
 	.sdata      start:0x8059FAF0 end:0x8059FB58
 	.sbss       start:0x805A10B0 end:0x805A10D0
 

@@ -118,8 +118,8 @@ static int stLastSocketError = 0;
 
 // symbols.txt lists these by address. The names in the comments are the ones of the sora map: gcd_gamename and
 // gcd_secret_key are the first two arrays of gstats.c.
-extern char lbl_80535BE0[256]; // gcd_gamename
-extern char lbl_80535CE0[256]; // gcd_secret_key
+extern char gcd_gamename[256];
+extern char gcd_secret_key[256];
 void DWCi_MatchInit(void* matchcnt, void* pGpObj, GT2Socket* pGt2Socket,
     GT2ConnectionCallbacks* gt2Callbacks, const char* gameName,
     const char* secretKey, const DWCFriendData friendList[],
@@ -228,8 +228,8 @@ void DWC_InitFriendsMatch(DWCFriendsMatchControl* dwccnt,
     stpDwcCnt->ownCloseFlag = FALSE;
     stpDwcCnt->brawlFlag = 0;
     stpDwcCnt->profileID = 0;
-    stpDwcCnt->gameName = lbl_80535BE0;
-    stpDwcCnt->secretKey = lbl_80535CE0;
+    stpDwcCnt->gameName = gcd_gamename;
+    stpDwcCnt->secretKey = gcd_secret_key;
 
     stpDwcCnt->loginCallback = NULL;
     stpDwcCnt->loginParam = NULL;
@@ -253,16 +253,16 @@ void DWC_InitFriendsMatch(DWCFriendsMatchControl* dwccnt,
 
     DWCi_MatchInit(&stpDwcCnt->matchcnt, &stpDwcCnt->gpObj,
         &stpDwcCnt->gt2Socket, &stpDwcCnt->gt2Callbacks,
-        lbl_80535BE0, lbl_80535CE0, friendList, friendListLen);
+        gcd_gamename, gcd_secret_key, friendList, friendListLen);
 
     DWCi_InitTransport(&stpDwcCnt->transinfo);
 
-    cpySize = strlen(secretKey) < sizeof(lbl_80535CE0)
+    cpySize = strlen(secretKey) < sizeof(gcd_secret_key)
         ? strlen(secretKey)
-        : sizeof(lbl_80535CE0) - 1;
+        : sizeof(gcd_secret_key) - 1;
     // HYPOTHESIS: Brawl copies with the DWC CPU copy, not memcpy.
-    DWCi_Np_CPUCopyFast(lbl_80535CE0, secretKey, cpySize);
-    lbl_80535CE0[cpySize] = '\0';
+    DWCi_Np_CPUCopyFast(gcd_secret_key, secretKey, cpySize);
+    gcd_secret_key[cpySize] = '\0';
 }
 
 void DWC_ShutdownFriendsMatch(void)
@@ -501,7 +501,7 @@ BOOL DWC_LoginAsync(const u16* ingamesn, const char* reserved,
     {
         goto failed;
     }
-    gameName = lbl_80535BE0;
+    gameName = gcd_gamename;
     if (gameName != NULL)
     {
         sprintf(hostName, "%s.available.gs.nintendowifi.net", gameName);
@@ -547,7 +547,7 @@ BOOL DWC_LoginAsync(const u16* ingamesn, const char* reserved,
             hash = hash * 0x9CCF9319 + tolower(*gameName);
             gameName++;
         }
-        sprintf(hostName, "%s.ms%d.gs.nintendowifi.net", lbl_80535BE0, hash % 20);
+        sprintf(hostName, "%s.ms%d.gs.nintendowifi.net", gcd_gamename, hash % 20);
         if (gethostbyname(hostName) == NULL)
         {
         failed:

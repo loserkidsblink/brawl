@@ -13358,6 +13358,8 @@ CC008000:WGPIPE
 80534808:__GSIACGamename
 80534848:GSIACHostname
 80535A98:qr2_hostname
+80535BE0:gcd_gamename
+80535CE0:gcd_secret_key
 80536220:nat
 80537440:nwc24ScdStatBuf
 80537540:nwc24TimeUnusedBuf
