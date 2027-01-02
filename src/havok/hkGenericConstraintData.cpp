@@ -210,7 +210,7 @@ extern "C" void fn_802DC144(hkGenericConstraintData* data, const int** commands,
 // names, the query copy goes through the weak copy constructor, and the modifiers' slots are a stand-in class).
 extern "C" void fn_8028965C(void* dst, const void* src);
 extern "C" void* fn_802DBBB8(const void* p);
-extern "C" hkVector4* fn_802DB8A0(hkMatrix3* m, int column);
+extern "C" hkVector4* getColumn__9hkMatrix3Fi(hkMatrix3* m, int column);
 extern "C" const hkMatrix3* getRotation__11hkTransformCFv(const hkTransform* t);
 extern "C" void fn_8029873C(void* p, hkReal v);
 extern "C" void fn_802DBB28(void* dst, const void* src);
@@ -241,19 +241,19 @@ void hkGenericConstraintData::hatchScheme(hkGenericConstraintDataScheme* scheme,
     for (;; commands++) {
         switch (*commands) {
         case 3: {
-            hkVector4* column = fn_802DB8A0(&params.m_constraintBasisW, *++commands);
+            hkVector4* column = getColumn__9hkMatrix3Fi(&params.m_constraintBasisW, *++commands);
             column->_setRotatedDir(params.m_rbA->getRotation(), *data);
             data++;
             break;
         }
         case 4: {
-            hkVector4* column = fn_802DB8A0(&params.m_constraintBasisW, *++commands);
+            hkVector4* column = getColumn__9hkMatrix3Fi(&params.m_constraintBasisW, *++commands);
             column->_setRotatedDir(params.m_rbB->getRotation(), *data);
             data++;
             break;
         }
         case 5:
-            *fn_802DB8A0(&params.m_constraintBasisW, *++commands) = *data;
+            *getColumn__9hkMatrix3Fi(&params.m_constraintBasisW, *++commands) = *data;
             data++;
             break;
         case 6:

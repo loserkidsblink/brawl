@@ -131,11 +131,11 @@ extern "C" inline void* getRotation__11hkTransformCFv(void* t) { return t; }
 extern "C" void set__9hkVector4Fffff(float* p, float a, float b, float c, float d);
 extern "C" float fn_802DB704(const float* v);
 extern "C" void fn_802DB728(const hkVector4* a, const hkVector4* b, hkVector4* out);
-extern "C" void fn_802DB804(float* a, const float* b);
+extern "C" void sub4__9hkVector4FRC9hkVector4(hkVector4* a, const hkVector4* b);
 extern "C" void setNeg3__9hkVector4FRC9hkVector4(float* d, const float* s);
-extern "C" void fn_802DB878(void*);
+extern "C" void __ct__10hkRotationFv(hkRotation*);
 namespace jj_802DB87C { extern "C" void __ct__9hkVector4FRC9hkVector4(float* dst, const float* src); }
-extern "C" char* fn_802DB8A0(char* p, int i);
+extern "C" hkVector4* getColumn__9hkMatrix3Fi(hkMatrix3* m, int i);
 namespace jj_fn_802DB8B4 { extern "C" void fn_802DB8B4(float* a, const float* b, float** c, float* d); }
 struct hkFloat4A_802DB910;
 extern "C" void fn_802DB910(hkFloat4A_802DB910* a, hkFloat4A_802DB910* b);
@@ -181,7 +181,7 @@ extern "C" void* fn_80289814(void* padSpu);
 extern "C" void fn_8028965C(void* dst, const hkConstraintQueryIn& src);
 extern "C" void fn_8029875C(void* padSpu, const void* value);
 extern "C" void* fn_80296ED8(void* base, int offset);
-extern "C" float* fn_80297488(void* quaternion, int i);
+extern "C" const hkReal* __cl__9hkVector4CFi(const hkVector4* v, int i);
 extern "C" void fn_8029873C(void* padSpu, float value);
 extern "C" void fn_802DAA68(void* array, int flag);
 extern "C" void fn_802887A8(void* axis, void* in, void* jacobians, void* motorInput);
@@ -305,28 +305,28 @@ void hkPoweredChainData::buildJacobian(const hkConstraintQueryIn& in, hkConstrai
         targetInWorld.setMul(rotA, *target);
         hkQuaternion previousInWorld;
         previousInWorld.setMul(rotA, previous);
-        runtimeQuat[0] = *fn_80297488(target, 0);
-        runtimeQuat[1] = *fn_80297488(target, 1);
-        runtimeQuat[2] = *fn_80297488(target, 2);
-        runtimeQuat[3] = *fn_80297488(target, 3);
+        runtimeQuat[0] = *__cl__9hkVector4CFi(&target->m_vec, 0);
+        runtimeQuat[1] = *__cl__9hkVector4CFi(&target->m_vec, 1);
+        runtimeQuat[2] = *__cl__9hkVector4CFi(&target->m_vec, 2);
+        runtimeQuat[3] = *__cl__9hkVector4CFi(&target->m_vec, 3);
         hkVector4 targetError;
         ((VoidFn3)fn_802DB728)(&rotB, &targetInWorld, &targetError);
         hkVector4 previousError;
         ((VoidFn3)fn_802DB728)(&rotB, &previousInWorld, &previousError);
-        ((VoidFn2)fn_802DB804)(&targetError, &previousError);
+        sub4__9hkVector4FRC9hkVector4(&targetError, &previousError);
         if (m_chain[i].m_switchBodies) {
             ((VoidFn2)setNeg3__9hkVector4FRC9hkVector4)(&targetError, &targetError);
             ((VoidFn2)setNeg3__9hkVector4FRC9hkVector4)(&previousError, &previousError);
         }
         char rotationStorage[0x30] __attribute__((aligned(16)));
-        ((PtrFn1)fn_802DB878)(rotationStorage);
+        __ct__10hkRotationFv((hkRotation*)rotationStorage);
         ((hkRotation*)rotationStorage)->set(rotB);
 
         int j;
         for (j = 0, motorOffset = 0, rowOffset = 0; j < 3; j++, rowOffset += 0x18, motorOffset += sizeof(hkConstraintMotor*)) {
             Storage16 axis;
             jj_802DB87C::__ct__9hkVector4FRC9hkVector4((float*)&axis,
-                                                       (const float*)((PtrFnI)fn_802DB8A0)(rotationStorage, j));
+                                                       (const float*)getColumn__9hkMatrix3Fi((hkRotation*)rotationStorage, j));
             char* results = (char*)getSolverResults((hkConstraintRuntime*)((PtrFn1)fn_802DAE54)(instance));
             char motorInput[0x18];
             ((PtrFn1)jj_fn_802DBBD0::fn_802DBBD0)(motorInput);
@@ -426,12 +426,8 @@ extern "C" void fn_802DB728(const hkVector4* a, const hkVector4* b, hkVector4* o
     }
 }
 
-// TODO: cleanup (shape from jj-link/brawl fn_802DB804)
-extern "C" void fn_802DB804(float* a, const float* b) {
-    a[0] = a[0] - b[0];
-    a[1] = a[1] - b[1];
-    a[2] = a[2] - b[2];
-    a[3] = a[3] - b[3];
+extern "C" void sub4__9hkVector4FRC9hkVector4(hkVector4* a, const hkVector4* b) {
+    a->sub4(*b);
 }
 
 // TODO: cleanup (shape from jj-link/brawl setNeg3__9hkVector4FRC9hkVector4)
@@ -442,8 +438,7 @@ extern "C" void setNeg3__9hkVector4FRC9hkVector4(float* d, const float* s) {
     d[3] = s[3];
 }
 
-// TODO: cleanup (shape from jj-link/brawl fn_802DB878)
-extern "C" void fn_802DB878(void*) {}
+extern "C" void __ct__10hkRotationFv(hkRotation*) {}
 
 // TODO: clean up, give variables real names
 namespace jj_802DB87C {
@@ -457,8 +452,7 @@ void __ct__9hkVector4FRC9hkVector4(float* dst, const float* src) {
 }
 }
 
-// TODO: cleanup (shape from jj-link/brawl fn_802DB8A0)
-extern "C" char* fn_802DB8A0(char* p, int i) { return p + i * 16; }
+extern "C" hkVector4* getColumn__9hkMatrix3Fi(hkMatrix3* m, int i) { return &m->getColumn(i); }
 
 hkSolverResults* hkPoweredChainData::getSolverResults(hkConstraintRuntime* runtime) const {
     return reinterpret_cast<hkSolverResults*>(runtime);

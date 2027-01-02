@@ -422,8 +422,8 @@ extern "C" int fn_80296ED8(int arg0, int arg1) {
     return arg0 + arg1;
 }
 
-extern "C" const hkReal* fn_80297488(const hkReal* v, int i) {
-    return v + i;
+extern "C" const hkReal* __cl__9hkVector4CFi(const hkVector4* v, int i) {
+    return &v->x + i;
 }
 
 extern "C" float fn_80297B40(float* table, int index)
@@ -688,7 +688,7 @@ extern "C" void fn_802987AC(const hkSolverInfo* solverInfo, char* schemas, char*
                 float x, y, z, w;
             } __attribute__((aligned(16))) dv;
             hkSimdReal factor =
-                *fn_80297488(&solverInfo->m_integrateVelocityFactor.x, 0) * (hkReal)fn_80298258(&temp.m_step);
+                *__cl__9hkVector4CFi(&solverInfo->m_integrateVelocityFactor, 0) * (hkReal)fn_80298258(&temp.m_step);
             fn_80297720(&dv.x, (const float*)jac, factor);
             add4__9hkVector4FRC9hkVector4(&a->m_linearVel.x, (const float*)jac);
             add4__9hkVector4FRC9hkVector4(&a->m_linearVel.x, &dv.x);
@@ -982,7 +982,7 @@ extern "C" int fn_80298EAC(const hkSolverInfo& info, hkSolverStepTemp& temp, cha
             struct {
                 float x, y, z, w;
             } __attribute__((aligned(16))) dv;
-            fn_80297720(&dv.x, (const float*)jac, *fn_80297488(&info.m_integrateVelocityFactor.x, 0) * (hkReal)fn_80298258(&temp.m_step));
+            fn_80297720(&dv.x, (const float*)jac, *__cl__9hkVector4CFi(&info.m_integrateVelocityFactor, 0) * (hkReal)fn_80298258(&temp.m_step));
             add4__9hkVector4FRC9hkVector4(&a->m_linearVel.x, (const float*)jac);
             add4__9hkVector4FRC9hkVector4(&a->m_linearVel.x, &dv.x);
             add4__9hkVector4FRC9hkVector4(&a->getSumLinearVel()->x, &dv.x);

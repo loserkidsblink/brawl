@@ -4650,6 +4650,8 @@ havok/hkBoxBoxCollisionDetection.cpp:
 	extab       start:0x800087D4 end:0x80008864
 	extabindex  start:0x8000B6F8 end:0x8000B7D0
 	.text       start:0x80302C78 end:0x8030880C
+	.rodata     start:0x80414270 end:0x80414330
+	.sdata2     start:0x805A45C0 end:0x805A4610
 
 havok/hk3AxisSweep.cpp:
 	extab       start:0x80008864 end:0x80008B18
