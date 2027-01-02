@@ -5,7 +5,7 @@
 #include <revolution/MEM/mem_expHeap.h>
 #include <ogws/revolution/VF/pf_filelock.h>
 
-// The VF API half of the code split out of fat.c; its data is still defined there.
+// The VF API shares storage with fat.c and uses the driver and error tables in vf_tables.c.
 // Function bodies are derived from https://github.com/jj-link/brawl.
 
 // HYPOTHESIS: NAND's creation entry takes the requested size, normalized path,

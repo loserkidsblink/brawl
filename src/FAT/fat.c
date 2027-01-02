@@ -29,6 +29,36 @@ s32 VFiPFENT_AdjustSFN(PF_DIR_ENT*, s8*);
 s32 VFiPFENT_RemoveEntry(PF_DIR_ENT*, PF_ENT_ITER*);
 u8 VFiPFENT_getcurrentDateTimeForEnt(u16*, u16*);
 
+// vf_tables.c keeps the duplicate path strings in their original pools.
+extern s8 lbl_8059FE28[2];
+extern s8 lbl_8059FE2C[2];
+extern s8 lbl_8059FE34[2];
+extern s8 lbl_8059FE38[4];
+extern s8 lbl_8059FE3C[4];
+extern s8 lbl_8059FE40[3];
+extern s8 lbl_8059FE44[3];
+extern s8 lbl_8059FE48[2];
+extern s8 lbl_8059FE4C[2];
+extern s8 lbl_8059FE50[2];
+extern s8 lbl_8059FE54[2];
+extern s8 lbl_8059FE58[8];
+extern s8 lbl_8059FE64[4];
+extern s8 lbl_8059FE68[2];
+extern s8 lbl_8059FE6C[3];
+extern s8 lbl_8059FE70[3];
+extern s8 lbl_8059FE74[2];
+extern s8 lbl_8059FE78[2];
+extern s8 lbl_8059FE7C[2];
+extern s8 lbl_8059FE80[2];
+extern s8 lbl_8059FE84[4];
+extern s8 lbl_8059FE8C[2];
+extern s8 lbl_805A49D8, lbl_805A49D9;
+extern const s8 lbl_805A49DC, lbl_805A49DD;
+extern const s8 lbl_805A49E0, lbl_805A49E1;
+extern u8 lbl_80492720[12];
+extern s8 lbl_8059FE88, lbl_8059FE89;
+extern const u8 lbl_80416950[96];
+
 // HYPOTHESIS: the PrFile2 volume set (see fat_vf.h);
 // the remaining buffers are still untyped, sizes from the original .bss layout.
 PF_VOLUME_SET lbl_8053B248 = { 0 };
@@ -41,7 +71,7 @@ VF_DRIVE_INFO lbl_80563590[26] = { 0 };
 
 // HYPOTHESIS: the zero-initialized .sbss of this unit, order from the original layout.
 PF_SYSTEM_SET lbl_805A1200 = { 0 };
-u32 lbl_805A1208 = 0;
+u32 lbl_805A1208 __attribute__((aligned(8))) = 0;
 u32 lbl_805A120C = 0;
 u32 lbl_805A1210 = 0;
 s32 lbl_805A1214 = 0;
@@ -57,340 +87,65 @@ VFTimeStampCallback lbl_805A1224 = NULL;
 // Checked: without this pragma many functions in this unit stop matching.
 #pragma auto_inline off
 
-s32 VFiPFFILE_remove(PF_STR* p_path_str) {
-    PF_DIR_ENT* p_open;
-    PF_ENT_ITER iter;
-    PF_DIR_ENT ent;
-    PF_DIR_ENT* p_ent;
-    PF_VOLUME* p_vol;
-    s32 err;
-    u32 start_cluster;
-
-    if (p_path_str == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = VFiPFPATH_GetVolumeFromPath(p_path_str);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    err = VFiPFVOL_CheckForWrite(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    p_vol->cache.signature = NULL;
-    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, p_path_str, 0);
-    switch (err) {
-    case 0:
-        break;
-    default:
-        goto after_free;
-    }
-    // HYPOTHESIS: 0x19 is the directory, volume, and read-only attributes.
-    if ((ent.attr & 0x19) != 0) {
-        err = 11;
-        goto after_free;
-    }
-    p_ent = &ent;
-    p_open = NULL;
-    {
-        u32 opened;
-
-        if (p_ent == NULL) {
-            opened = 0;
-        } else {
-            VFiPFFILE_GetOpenedFile(p_ent, &p_open);
-            // HYPOTHESIS: the opened test is a 0/1 value, not a direct pointer compare.
-            opened = (-(u32)p_open | (u32)p_open) >> 31;
-        }
-        if (opened != 0) {
-            err = 0x13;
-            goto after_free;
-        }
-    }
-    start_cluster = ent.start_cluster;
-    err = VFiPFENT_RemoveEntry(&ent, &iter);
-    switch (err) {
-    case 0:
-        break;
-    default:
-        goto after_free;
-    }
-    err = VFiPFFAT_FreeChain(&iter.ffd, start_cluster, (u32)-1, ent.file_size);
-after_free:
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    err = VFiPFCACHE_FlushFATCache(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-    }
-    return err;
-}
-
-// ---------------------------------------------------------------- pf_dir
-
-s32 VFiPFDIR_p_fsfirst(PF_VOLUME* p_vol, PF_STR* p_path, s8 attr, PF_DTA* p_dta) {
-    PF_DIR_ENT ent;
-    PF_ENT_ITER iter;
-    PF_STR dir_path;
-    PF_STR filename;
-    s32 err;
-
-    err = fn_803BE3D0(p_path, &dir_path, &filename);
-    if (err != 0) return err;
-
-    err = fn_803B5644(&iter, &ent, p_vol, &dir_path);
-    if (err != 0) return err;
-
-    if (!(ent.attr & 0x10)) return 0x14;
-
-    p_dta->start_cluster = ent.start_cluster;
-    p_dta->index = 0;
-    p_dta->p_vol = ent.p_vol;
-    p_dta->attr = attr;
-    p_dta->status = 0;
-
-    if (VFiPFSTR_GetCodeMode(&filename) == 1) {
-        fn_803BF90C(p_dta->pattern, NULL, &filename);
-        p_dta->status |= 1;
-    } else {
-        fn_803BF90C(p_dta->pattern, (u8*)p_dta->w_pattern, &filename);
-        p_dta->status |= 2;
-    }
-
-    return VFiPFDIR_p_fsnext(p_dta);
-}
-
-void VFiPFDIR_FinalizeAllDirs(PF_VOLUME* p_vol) {
-    u32 i;
-    u32 zero;
-    PF_SDD* p_sdd;
-
-    zero = 0;
-    i = 0;
-    do {
-        p_sdd = &p_vol->sdds[(u16)i];
-        p_sdd->stat = zero;
-        VFiPFFAT_FinalizeFFD(&p_sdd->ffd);
-        i++;
-    } while (i < 3);
-
-    p_vol->udds[0].stat &= ~1;
-    p_vol->udds[1].stat &= ~1;
-    p_vol->udds[2].stat &= ~1;
-    p_vol->num_opened_directories = 0;
-}
-
-s32 VFiPFDIR_fsnext(PF_DTA* p_dta) {
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (p_dta == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = p_dta->p_vol;
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    err = VFiPFDIR_p_fsnext(p_dta);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-    }
-    return err;
-}
-
-s32 VFiPFDIR_chdir(PF_STR* p_path) {
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (p_path == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE30, 1, 0, 1) == 0) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 9;
-        return 9;
-    }
-
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-
-    err = fn_803B11A4(p_vol, p_path);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-    } else {
-        VFiPFVOL_SetCurrentVolume(p_vol);
-    }
-
-    return err;
-}
-
-// TODO: clean up, give variables real names
-void fn_803B2968(unsigned char *p)
-{
-    int i;
-
-    p[0] = 0x2E;
-    for (i = 1; i < 11; i++) {
-        p[i] = 0x20;
-    }
-}
-
-// TODO: clean up, give variables real names
-void fn_803B29A0(unsigned char *p)
-{
-    int i;
-
-    for (i = 0; i < 2; i++) {
-        p[i] = 0x2E;
-    }
-    for (i = 2; i < 11; i++) {
-        p[i] = 0x20;
-    }
-}
-
-// ---------------------------------------------------------------- pf_entry
-
-s32 VFiPFENT_findEmptyTailSFN(PF_DIR_ENT* p_ent_containig_dir, const s8* name, u32* p_tails) {
-    PF_FAT_HINT hint;
-    PF_FFD ffd;
-    u32 tail_index;
-    s32 err;
-    u32 i;
-    PF_VOLUME* p_vol = p_ent_containig_dir->p_vol;
-
-    *p_tails = 1;
-    VFiPFFAT_InitFFD(&ffd, &hint, p_ent_containig_dir->p_vol, &p_ent_containig_dir->start_cluster);
-    for (tail_index = 1; tail_index <= 999999; tail_index += p_vol->tail_entry.tracker_size * 32) {
-        err = VFiPFENT_searchEmptyTailSFN(&ffd, tail_index, name, p_vol->tail_entry.tracker_bits);
-        if (err != 0) return err;
-        for (i = 0; i < p_vol->tail_entry.tracker_size; i++) {
-            if (p_vol->tail_entry.tracker_bits[i] != 0xFFFFFFFF) {
-                while (p_vol->tail_entry.tracker_bits[i] & 1) {
-                    p_vol->tail_entry.tracker_bits[i] >>= 1;
-                    ++*p_tails;
-                }
-                tail_index = 1000000;
-                break;
-            }
-            *p_tails += 32;
-        }
-    }
-    return 0;
-}
-
-s32 VFiPFENT_compareEntryName(PF_DIR_ENT* p_ent, PF_STR* p_pattern, u8 attr) {
-    u8 buf[11];
-    u8 sum;
-    u16 i;
-    s32 result = 1;
-
-    if (p_ent->num_entry_LFNs != 0 && p_ent->ordinal == 1) {
-        VFiPFPATH_putShortName(buf, p_ent->short_name, 0);
-        sum = 0;
-        for (i = 0; i < 11; i++) {
-            sum = (u8)(((sum & 1) ? 0x80 : 0) + (sum >> 1) + buf[i]);
-        }
-        if (p_ent->check_sum == sum) {
-            result = VFiPFPATH_cmpNameUni(p_ent->long_name, p_pattern) != 0;
-        }
-    }
-    if (result == 1) {
-        if ((lbl_8053B248.setting & 2) == 2 && !(attr & 8)) {
-            if (VFiPFPATH_cmpName(p_ent->short_name, p_pattern, 0) == 0) result = 0;
-        } else {
-            if (VFiPFPATH_cmpName(p_ent->short_name, p_pattern, 1) == 0) result = 0;
-        }
-    }
-    return result;
-}
-
-s32 VFiPFDIR_fsfirst(PF_STR* p_path, u32 attr, PF_DTA* p_dta) {
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (p_path == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 9;
-        return 9;
-    }
-    if (p_dta == NULL) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    if (attr != 0x7F && ((attr & 0xFFFFFF00) || (s32)(attr & 0x18) == 0x18)) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    // BYTES: the original entry point receives the full attribute word.
-    err = ((s32 (*)(PF_VOLUME*, PF_STR*, u32, PF_DTA*))VFiPFDIR_p_fsfirst)(p_vol, p_path, attr, p_dta);
-    if (err != 0) {
-        p_dta->p_vol = NULL;
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-    }
-    return err;
-}
-
-u8 VFiPFENT_CalcCheckSum(PF_DIR_ENT* p_ent) {
-    u8 buf[11];
-    u8 sum;
-    u16 i;
-
-    VFiPFPATH_putShortName(buf, p_ent->short_name, 0);
-    sum = 0;
-    for (i = 0; i < 11; i++) {
-        sum = (u8)(((sum & 1) ? 0x80 : 0) + (sum >> 1) + buf[i]);
-    }
-    return sum;
-}
-
-void VFiPFENT_LoadShortNameFromBuf(PF_DIR_ENT* p_ent, const u8* buf) {
-    VFiPFPATH_getShortName(p_ent->short_name, buf, buf[0xb]);
-    if (p_ent->short_name[0] == 5) {
-        p_ent->short_name[0] = -0x1B;
-    }
-}
+void VFiPFDIR_FinalizeAllDirs(PF_VOLUME* p_vol);
+void fn_803B2968(unsigned char *p);
+void fn_803B29A0(unsigned char *p);
+void fn_803B2B3C(u8* buf, const PF_DIR_ENT* p_ent);
+u32 VFiPFENT_ITER_IsAtLogicalEnd(PF_ENT_ITER* p_iter);
+s32 fn_803B555C(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_is_found, u32 is_skip);
+s32 VFiPFFAT_DoAllocateChain(struct PF_FFD* p_ffd, u32 chain_len, u32 chain_index, u32* p_chain_start, u32* p_last_allocated);
+s32 VFiPFFAT_GetClusterInChain(struct PF_FFD* p_ffd, u32 chain_index, u32 mode, u32 num_cluster, u32* locate_start, u32* locate_end);
+s32 VFiPFFAT_GetSectorSpecified(PF_FFD* p_ffd, u32 file_sector_index, u32 may_allocate, u32* p_sector);
+s32 VFiPFFAT_FreeChain(struct PF_FFD* p_ffd, u32 start_cluster, u32 chain_index, u32 size);
+s32 VFiPFFAT_GetBeforeChain(PF_VOLUME* p_vol, u32 start_cluster, u32 lActive, u32* p_cluster);
+s32 VFiPFFAT_MakeRootDir(PF_VOLUME* p_vol);
+s32 VFiPFFAT_ResetFFD(PF_FFD* p_ffd, u32* p_start_cluster);
+s32 VFiPFFAT_InitFFD(PF_FFD* p_ffd, PF_FAT_HINT* p_hint, PF_VOLUME* p_vol, u32* p_start_cluster);
+s32 VFiPFFAT_FinalizeFFD(PF_FFD* p_ffd);
+s32 VFiPFFAT12_ReadFATEntry(struct PF_VOLUME* p_vol, u16 cluster, u32* p_value);
+s32 VFiPFFAT12_ReadFATEntryPage(struct PF_VOLUME* p_vol, u16 cluster, u32* p_value, struct PF_CACHE_PAGE** pp_page);
+s32 VFiPFFAT12_WriteFATEntry(struct PF_VOLUME* p_vol, u16 cluster, u16 value);
+s32 VFiPFFAT12_WriteFATEntryPage(struct PF_VOLUME* p_vol, u16 cluster, u16 value, struct PF_CACHE_PAGE** pp_page);
+s32 VFiPFFAT16_ReadFATEntry(PF_VOLUME* p_vol, u32 cluster, u32* p_value);
+s32 VFiPFFAT16_ReadFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32* p_value, PF_CACHE_PAGE** pp_page);
+s32 VFiPFFAT16_WriteFATEntry(PF_VOLUME* p_vol, u32 cluster, u32 value);
+s32 VFiPFFAT16_WriteFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32 value, PF_CACHE_PAGE** pp_page);
+s32 VFiPFFAT32_ReadFATEntry(PF_VOLUME* p_vol, u32 cluster, u32* p_value);
+s32 VFiPFFAT32_ReadFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32* p_value, PF_CACHE_PAGE** pp_page);
+s32 VFiPFFAT32_WriteFATEntry(PF_VOLUME* p_vol, u32 cluster, u32 value);
+s32 VFiPFFAT32_WriteFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32 value, PF_CACHE_PAGE** pp_page);
+s32 VFiPFFILE_GetOpenedFile(PF_DIR_ENT* p_ent, PF_DIR_ENT** pp_open_ent);
+void VFiPFFILE_FinalizeAllFiles(PF_VOLUME* p_vol);
+s32 VFiPFPATH_cmpNameUni(const u16* p_name, PF_STR* sPattern);
+s32 VFiPFPATH_cmpName(const s8* sShort, PF_STR* p_pattern, u32 is_short_search);
+s32 VFiPFPATH_cmpTailSFN(const s8* sfn_name, const s8* pattern);
+void VFiPFPATH_InitTokenOfPath(PF_STR* p_str, s8* path, u32 code_mode);
+s32 VFiPFPATH_SplitPath(PF_STR* p_path, PF_STR* p_dir_path, PF_STR* p_filename);
+PF_VOLUME* VFiPFPATH_GetVolumeFromPath(PF_STR* p_path);
+s32 VFiPFPATH_putShortName(u8* pDirEntry, const s8* short_name, u8 attr);
+s32 VFiPFPATH_getShortName(s8* short_name, const u8* pDirEntry, u8 attr);
+void VFiPFPATH_getLongNameformShortName(s8* short_name, s8* long_name, u8 flag);
+u32 VFiPFPATH_GetLengthFromShortname(const s8* sSrc);
+u32 VFiPFPATH_GetLengthFromUnicode(const u16* str);
+s32 VFiPFPATH_transformFromUnicodeToNormal(s8* dst, const u16* src);
+s32 VFiPFPATH_transformInUnicode(u16* sDestStr, const s8* sSrcStr);
+u32 VFiPFPATH_CheckExtShortNameSignature(PF_STR* p_str);
+u32 VFiPFPATH_CheckExtShortName(struct PF_STR* p_str, u32 target, u32 wildcard);
+u32 VFiPFPATH_GetExtShortNameIndex(PF_STR* p_str, u32* p_index);
+s32 VFiPFPATH_AdjustExtShortName(s8* pName, u32 position);
+s32 VFiPFSEC_ReadFAT(PF_VOLUME* p_vol, u8* p_buf, u32 sector, u16 offset, u16 size);
+s32 VFiPFSEC_ReadData(struct PF_VOLUME* p_vol, u8* p_buf, u32 sector, u16 offset, u32 size, u32* p_success_size, u32 set_sig);
+s32 VFiPFSEC_WriteFAT(PF_VOLUME* p_vol, const u8* p_buf, u32 sector, u16 offset, u16 size);
+s32 VFiPFSEC_WriteData(struct PF_VOLUME* p_vol, const u8* p_buf, u32 sector, u16 offset, u32 size, u32* p_success_size, u32 set_sig);
+s32 VFiPFVOL_DoMountVolume(PF_VOLUME* p_vol);
+s32 VFiPFVOL_CheckForRead(PF_VOLUME* p_vol);
+s32 VFiPFVOL_CheckForWrite(PF_VOLUME* p_vol);
+s32 fn_803C1054(PF_VOLUME* p_vol, PF_DIR_ENT* p_current_dir);
+s32 VFiPFVOL_GetCurrentDir(PF_VOLUME* p_vol, PF_DIR_ENT* p_current_dir);
+void VFiPFVOL_SetCurrentVolume(PF_VOLUME* p_vol);
+PF_VOLUME* VFiPFVOL_GetCurrentVolume(void);
+PF_VOLUME* VFiPFVOL_GetVolumeFromDrvChar(s8 drv_char);
+void VFiPFVOL_LoadVolumeLabelFromBuf(const u8* buf, PF_VOLUME* p_vol);
 
 // The SDK byte swap macros (FAT fields are little endian). A swapped 16-bit value stored to a u16 compiles to sthbrx.
 #define VF_SWAP16(x) ((((x) >> 8) & 0xFF) | (((x) << 8) & 0xFF00))
@@ -405,43 +160,7 @@ s32 VFiPFPATH_GetNextTokenOfPath(PF_STR* p_str, u32 wildcard);
 u32 VFiPFPATH_MatchFileNameWithPattern(const s8* file_name, PF_STR* p_pattern, u32 is_long_name);
 u32 VFiPFPATH_parseShortName(s8* pDest, PF_STR* p_pattern);
 // The character class table of the path parser (bit 0: valid in a long name, bit 1: valid in a short name).
-extern const u8 lbl_80416950[96];
 #define VFipf_valid_fn_char lbl_80416950
-
-u32 VFiPFENT_compareAttr(u8 attr, u8 attr_required, u8 attr_unwanted) {
-    u32 match;
-
-    match = 1;
-    if (attr == 0) {
-        attr = 0x40;
-    }
-    if (attr_required & 0x80) {
-        s32 unwanted = attr_unwanted & 0x7F;
-        s32 required = attr_required & 0x7F;
-
-        if ((required != 0 && (attr & required) != required) ||
-            (unwanted != 0 && (attr & unwanted) == unwanted)) {
-            match = 0;
-        }
-    } else if (attr_required != 0x7F && attr != attr_required &&
-               ((attr & attr_required) == 0 || (attr & attr_unwanted) != 0)) {
-        match = 0;
-    }
-    return match;
-}
-
-void VFiPFENT_loadEntryNumericFieldsFromBuf(PF_DIR_ENT* p_ent, const u8* buf) {
-    p_ent->attr = buf[0x0B];
-    p_ent->small_letter_flag = buf[0x0C];
-    p_ent->create_time_ms = buf[0x0D];
-    p_ent->create_time = VF_SWAP16(*(u16*)(buf + 0x0E));
-    p_ent->create_date = VF_SWAP16(*(u16*)(buf + 0x10));
-    p_ent->access_date = VF_SWAP16(*(u16*)(buf + 0x12));
-    p_ent->modify_time = VF_SWAP16(*(u16*)(buf + 0x16));
-    p_ent->modify_date = VF_SWAP16(*(u16*)(buf + 0x18));
-    p_ent->file_size = VF_SWAP32(*(u32*)(buf + 0x1C));
-    p_ent->start_cluster = ((VF_SWAP16(*(u16*)(buf + 0x14))) << 16) | ((u16)(VF_SWAP16(*(u16*)(buf + 0x1A))));
-}
 
 static inline void pfent_store_numeric(u8* buf, const PF_DIR_ENT* p_ent) {
     buf[0x0B] = p_ent->attr;
@@ -455,136 +174,6 @@ static inline void pfent_store_numeric(u8* buf, const PF_DIR_ENT* p_ent) {
     *(u16*)(buf + 0x14) = VF_SWAP16((u16)(p_ent->start_cluster >> 16));
     *(u16*)(buf + 0x1A) = VF_SWAP16(p_ent->start_cluster);
     *(u32*)(buf + 0x1C) = VF_SWAP32(p_ent->file_size);
-}
-
-void fn_803B2B3C(u8* buf, const PF_DIR_ENT* p_ent) {
-    pfent_store_numeric(buf, p_ent);
-}
-
-s32 VFiPFENT_findEntry(PF_FFD* p_ffd, PF_DIR_ENT* p_ent, u32 index_search_from, PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted) {
-    u32 lpos;
-    u32 ppos;
-
-    return VFiPFENT_findEntryPos(p_ffd, p_ent, index_search_from, p_pattern, attr_required, attr_unwanted, &lpos, &ppos);
-}
-
-s32 VFiPFENT_allocateEntry(PF_DIR_ENT* p_ent, u8 num_entries, PF_FFD* p_ffd, u32* p_next_chain, PF_STR* p_filename) {
-    u32 pos;
-
-    return VFiPFENT_allocateEntryPos(p_ent, num_entries, p_ffd, p_next_chain, p_filename, &pos);
-}
-
-s32 VFiPFFILE_p_finfo(PF_FILE* p_file, PF_INFO* p_info) {
-    PF_VOLUME* p_vol;
-    u32 cluster_size;
-    u32 rem;
-    s32 err;
-
-    p_file->p_sfd->ffd.p_hint = &p_file->hint;
-    if (p_file == NULL) {
-        p_vol = NULL;
-    } else {
-        p_vol = p_file->p_sfd->dir_entry.p_vol;
-    }
-    p_info->file_size = p_file->p_sfd->dir_entry.file_size;
-    p_info->io_pointer = p_file->cursor.position;
-    cluster_size = p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
-    if (p_file->p_sfd->dir_entry.start_cluster != 0) {
-        err = VFiPFCLUSTER_GetAppendSize(p_file, &p_info->allocated_size);
-        if (err != 0) {
-            return err;
-        }
-        rem = p_file->p_sfd->dir_entry.file_size % cluster_size;
-        p_info->empty_size = p_info->allocated_size + (rem != 0 ? cluster_size - rem : 0);
-    } else {
-        p_info->allocated_size = 0;
-        p_info->empty_size = 0;
-    }
-    p_info->lock_mode = p_file->p_sfd->lock.mode & 3;
-    p_info->lock_owner = p_file->p_sfd->lock.owner;
-    p_info->lock_count = p_file->lock_count;
-    p_info->lock_tcount = p_file->p_sfd->lock.count;
-    return 0;
-}
-
-s32 VFiPFVOL_detach(s8 drv_char) {
-    s16 index = VFipf_toupper(drv_char) - 'A';
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (index < 0 || index >= 26) {
-        p_vol = NULL;
-    } else {
-        p_vol = &lbl_8053B248.volumes[index];
-    }
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if (p_vol->flags & 2) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    if (!(p_vol->flags & 1)) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    err = VFiPFDRV_finalize(p_vol);
-    err = (err != 0) ? err : 0;
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    p_vol->flags &= ~1;
-    lbl_8053B248.num_attached_drives--;
-    return 0;
-}
-
-s32 VFiPFENT_GetRootDir(PF_VOLUME* p_vol, PF_DIR_ENT* p_ent) {
-    if (p_vol == NULL) {
-        return 10;
-    }
-    if (p_ent == NULL) {
-        return 10;
-    }
-    if (!(p_vol->flags & 2)) {
-        return 9;
-    }
-    p_ent->p_vol = p_vol;
-    p_ent->long_name[0] = '\\';
-    p_ent->long_name[1] = 0;
-    p_ent->num_entry_LFNs = 0;
-    p_ent->ordinal = 0;
-    p_ent->check_sum = 0;
-    p_ent->short_name[0] = '\\';
-    p_ent->short_name[1] = 0;
-    p_ent->small_letter_flag = 0;
-    p_ent->attr = 0x10;
-    p_ent->create_time_ms = 0;
-    p_ent->create_time = 0;
-    p_ent->create_date = 0;
-    p_ent->access_date = 0;
-    p_ent->modify_time = 0;
-    p_ent->modify_date = 0;
-    p_ent->file_size = 0;
-    p_ent->path_len = 3;
-    p_ent->start_cluster = 1;
-    p_ent->entry_sector = 0xFFFFFFFF;
-    p_ent->entry_offset = 0;
-    return 0;
-}
-
-u8 VFiPFENT_getcurrentDateTimeForEnt(u16* p_date, u16* p_time) {
-    PF_SYS_DATE sdate;
-    PF_SYS_TIME stime;
-
-    VFiPFSYS_TimeStamp(&sdate, &stime);
-    *p_date = (((sdate.sys_year - 1980) << 9) & 0xFE00) | ((sdate.sys_month << 5) & 0x1E0) | (sdate.sys_day & 0x1F);
-    *p_time = (((stime.sys_hour << 11) & 0xF800) | ((stime.sys_min << 5) & 0x7E0) | ((stime.sys_sec >> 1) & 0x1F));
-    return stime.sys_ms;
 }
 
 static inline s32 pfent_iter_initialize(PF_ENT_ITER* p_iter, u32 index_start_from) {
@@ -626,245 +215,8 @@ static inline s32 pfent_iter_initialize(PF_ENT_ITER* p_iter, u32 index_start_fro
     return err;
 }
 
-s32 VFiPFENT_ITER_IteratorInitialize(PF_ENT_ITER* p_iter, u32 index_start_from) {
-    u32 num_success;
-    s32 err;
-    u32 index;
-    s32 status;
-    s32 read_err;
-    u8 log2;
-
-    p_iter->p_vol = p_iter->ffd.p_vol;
-    if (p_iter->p_vol == NULL)
-        return 10;
-
-    index = p_iter->index;
-    log2 = p_iter->p_vol->bpb.log2_bytes_per_sector - 5;
-    p_iter->file_sector_index = 0xFFFFFFFF;
-    p_iter->index = index_start_from;
-    p_iter->log2_entries_per_sector = log2;
-    p_iter->offset_mask = (1 << p_iter->log2_entries_per_sector) - 1;
-
-    err = VFiPFENT_RecalcEntryIterator(p_iter, 0);
-    if (err != 0) {
-        p_iter->index = index;
-        VFiPFENT_RecalcEntryIterator(p_iter, 0);
-    } else {
-        if (p_iter->sector == 0xFFFFFFFF) {
-            status = 16;
-        } else {
-            read_err = VFiPFSEC_ReadData(p_iter->p_vol, p_iter->buf, p_iter->sector, p_iter->offset, 32, &num_success, 0);
-            status = 17;
-            if (num_success == 32)
-                status = read_err;
-        }
-        err = status != 0 ? status : 0;
-    }
-
-    return err;
-}
-
 // HYPOTHESIS: VFiPFENT_ITER_FindEntry (named by the map); DoFindEntry is defined elsewhere in the original unit.
 s32 VFiPFENT_ITER_DoFindEntry(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_is_found, u32 is_skip);
-
-s32 fn_803B555C(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_is_found, u32 is_skip) {
-    s32 err;
-
-    if (p_ent == NULL) {
-        return 10;
-    }
-    if (p_pattern->p_head == NULL) {
-        return 10;
-    }
-    if (VFiPFSTR_StrLen(p_pattern) == 0) {
-        return 10;
-    }
-    if (p_is_found == NULL) {
-        return 10;
-    }
-    *p_is_found = 0;
-    if ((attr_required & attr_unwanted) != 0) {
-        return 10;
-    }
-    err = VFiPFENT_ITER_DoFindEntry(p_iter, p_ent, p_pattern, attr_required, attr_unwanted, p_is_found, is_skip);
-    return err != 0 ? err : 0;
-}
-
-s32 VFiPFPATH_transformFromUnicodeToNormal(s8* dst, const u16* src) {
-    const u16* cur;
-    s32 index;
-    s16 oem_width;
-    s16 uni_width;
-    u16 dot[2];
-    u16 space[2];
-
-    if ((lbl_8053B248.setting & 2) == 2) {
-        dot[0] = '.';
-        dot[1] = 0;
-        space[0] = ' ';
-        space[1] = 0;
-        cur = src;
-        while (*cur != 0) {
-            if (VFipf_w_strncmp((u16*)src, dot, 1) == 0) {
-                *dst = '.';
-            } else if (VFipf_w_strncmp((u16*)src, space, 1) == 0) {
-                *dst = ' ';
-            } else {
-                *dst = '_';
-            }
-            dst++;
-            src++;
-            cur++;
-        }
-    } else {
-        index = 0;
-        while (src[index] != 0) {
-            s32 width = lbl_8053B248.codeset.unicode2oem(src + index, dst);
-            VFiPFCODE_Divide_Width(width, &oem_width, &uni_width);
-            dst += oem_width;
-            index += uni_width >> 1;
-        }
-    }
-    *dst = 0;
-    return 0;
-}
-
-// HYPOTHESIS: VFiPFPATH_SetSearchPattern (named by the map).
-void fn_803BF90C(u8* short_pattern, u8* long_pattern_bytes, PF_STR* p_pattern) {
-    u16* long_pattern = (u16*)long_pattern_bytes;
-    u16 star[2];
-
-    if (VFiPFSTR_GetCodeMode(p_pattern) == 1) {
-        if (VFipf_strcmp((u8*)p_pattern->p_head, (u8*)"*.*") == 0) {
-            VFipf_strcpy((s8*)short_pattern, (const s8*)"*");
-        } else {
-            VFipf_strcpy((s8*)short_pattern, (const s8*)p_pattern->p_head);
-        }
-    } else {
-        if (VFiPFSTR_StrCmp(p_pattern, (const s8*)"*.*") == 0) {
-            star[0] = '*';
-            star[1] = 0;
-            VFipf_w_strcpy(long_pattern, star);
-        } else {
-            VFipf_w_strcpy(long_pattern, (const u16*)p_pattern->p_head);
-        }
-        if ((lbl_8053B248.setting & 2) == 2) {
-            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 1;
-            VFiPFPATH_transformFromUnicodeToNormal((s8*)short_pattern, long_pattern);
-            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 2;
-        } else {
-            VFiPFPATH_transformFromUnicodeToNormal((s8*)short_pattern, long_pattern);
-        }
-    }
-}
-
-s32 VFiPFPATH_cmpName(const s8* sShort, PF_STR* p_pattern, u32 is_short_search) {
-    u32 is_end = 0;
-    char buf[13];
-    char* cur = buf;
-    const s8* pattern = VFiPFSTR_GetStrPos(p_pattern, 3);
-
-    VFipf_strcpy((s8*)buf, sShort);
-    if ((lbl_8053B248.setting & 2) == 2 && VFiPFSTR_GetCodeMode(p_pattern) == 2) {
-        if (VFipf_strcmp((u8*)buf, (u8*)".") != 0 && VFipf_strcmp((u8*)buf, (u8*)"..") != 0
-            && VFiPFPATH_CheckExtShortName(p_pattern, 3, 1) == 0 && is_short_search == 0) {
-            return 1;
-        }
-    }
-    if (VFipf_strcmp((u8*)pattern, (u8*)"*.") == 0) {
-        while (*cur != 0 && *cur != '.') {
-            cur++;
-        }
-        if (*cur == 0) {
-            cur[0] = '.';
-            cur[1] = 0;
-        }
-    } else if (*pattern == 0) {
-        return 1;
-    } else if (buf[0] == 0) {
-        return 1;
-    }
-    return VFiPFPATH_cmpNameImpl((const s8*)buf, pattern, &is_end);
-}
-
-s32 VFiPFENT_MakeRootDir(PF_VOLUME* p_vol) {
-    PF_CACHE_PAGE* p_page;
-    u32 written;
-    u32 sector;
-    s32 err;
-
-    if (p_vol == NULL) {
-        return 10;
-    }
-    switch (p_vol->bpb.fat_type) {
-    case 2:
-        VFiPFFAT_MakeRootDir(p_vol);
-        break;
-    case 0:
-    case 1:
-        err = VFiPFCACHE_AllocateDataPage(p_vol, 0xFFFFFFFF, &p_page);
-        if (err != 0) {
-            return err;
-        }
-        VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
-        for (sector = p_vol->bpb.first_root_dir_sector; sector < p_vol->bpb.first_data_sector; sector++) {
-            err = VFiPFSEC_WriteData(p_vol, p_page->p_buf, sector, 0, p_vol->bpb.bytes_per_sector, &written, 0);
-            if (err != 0) {
-                VFiPFCACHE_FreeDataPage(p_vol, p_page);
-                return err;
-            }
-            if (written != p_vol->bpb.bytes_per_sector) {
-                VFiPFCACHE_FreeDataPage(p_vol, p_page);
-                return 17;
-            }
-        }
-        VFiPFCACHE_FreeDataPage(p_vol, p_page);
-        break;
-    default:
-        return 7;
-    }
-    VFiPFVOL_LoadVolumeLabelFromBuf((const u8*)"NO NAME    ", p_vol);
-    return 0;
-}
-
-s32 VFiPFPATH_putShortName(u8* pDirEntry, const s8* short_name, u8 attr) {
-    s32 i = 0;
-
-    while (i < 8 && *short_name != 0 && *short_name != '.') {
-        *pDirEntry++ = *short_name++;
-        i++;
-    }
-    if (i == 0) {
-        i = 0;
-        while (i < 2 && *short_name != 0) {
-            *pDirEntry++ = *short_name++;
-            i++;
-        }
-    }
-    if (i > 8) {
-        return 10;
-    }
-    if ((attr & 8) == 0) {
-        while (i < 8) {
-            *pDirEntry++ = ' ';
-            i++;
-        }
-    }
-    if (*short_name != 0) {
-        if ((attr & 8) == 0) {
-            short_name++;
-        }
-        while (*short_name != 0) {
-            *pDirEntry++ = *short_name++;
-            i++;
-        }
-    }
-    while (i < 11) {
-        *pDirEntry++ = ' ';
-        i++;
-    }
-    return 0;
-}
 
 static inline s32 pfent_iter_advance(PF_ENT_ITER* p_iter, u32 may_allocate) {
     u32 num_success;
@@ -898,10 +250,6 @@ static inline s32 pfent_iter_advance(PF_ENT_ITER* p_iter, u32 may_allocate) {
     return 0;
 }
 
-s32 VFiPFENT_ITER_Advance(PF_ENT_ITER* p_iter, u32 may_allocate) {
-    return pfent_iter_advance(p_iter, may_allocate);
-}
-
 // The iterator's sector-read helper also handles callers already at the end.
 static inline s32 pfent_iter_read(PF_ENT_ITER* p_iter) {
     u32 num_success;
@@ -918,830 +266,7 @@ static inline s32 pfent_iter_read(PF_ENT_ITER* p_iter) {
     return status;
 }
 
-u32 VFiPFENT_ITER_IsAtLogicalEnd(PF_ENT_ITER* p_iter) {
-    u32 sector_index;
-    u32 index;
-    s32 err;
-
-    if (p_iter->sector == 0xFFFFFFFF || p_iter->buf[0] == 0 || p_iter->index >= 999999) {
-        sector_index = p_iter->file_sector_index;
-        index = p_iter->index;
-        p_iter->index = (sector_index + 1) << p_iter->log2_entries_per_sector;
-        err = VFiPFENT_RecalcEntryIterator(p_iter, 0);
-        if (err != 0) {
-            p_iter->index = index;
-            p_iter->file_sector_index = sector_index;
-            return 1;
-        }
-        if (p_iter->sector != 0xFFFFFFFF) {
-            return pfent_iter_read(p_iter) != 0;
-        }
-        return 1;
-    }
-    return 0;
-}
-
 s32 VFiPFENT_ITER_FindCluster(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, u32 cluster, u32* p_is_found);
-
-// The common body of GetEntryOfPath and its pattern variant below: walks the tokens of a path from the root or the current
-// directory, finds each entry in turn and keeps the length of the path to the entry up to date, shortening it on "..".
-// wildcard: the last token may be a pattern, and no length is kept. no_look_last_token: stop before the last token.
-s32 fn_803B4910(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_VOLUME* p_vol, PF_STR* p_path, u32 wildcard, u32 no_look_last_token) {
-    PF_STR token;
-    PF_FAT_HINT hint;
-    PF_DIR_ENT dir_ent;
-    const s8* p_pos;
-    u32 is_found;
-    u32 cluster;
-    u32 name_len;
-    s32 err;
-
-    if (VFiPFSTR_StrNCmp(p_path, (const s8*)":", 1, 1, 1) == 0) {
-        VFiPFSTR_MoveStrPos(p_path, 2);
-    }
-    if (VFiPFSTR_StrNCmp(p_path, (const s8*)"\\", 1, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_path, (const s8*)"/", 1, 0, 1) == 0) {
-        err = VFiPFENT_GetRootDir(p_vol, p_ent);
-        if (err != 0) {
-            return err;
-        }
-        if ((u16)VFiPFSTR_StrNumChar(p_path, 1) == 1 && VFiPFSTR_StrNCmp(p_path, (const s8*)"", 2, 0, 1) == 0) {
-            return 0;
-        }
-    } else {
-        err = VFiPFVOL_GetCurrentDir(p_vol, p_ent);
-        if (err != 0) {
-            return err;
-        }
-    }
-
-    p_pos = VFiPFSTR_GetStrPos(p_path, 1);
-    VFiPFFAT_InitFFD(&p_iter->ffd, &hint, p_vol, &p_iter->ffd.start_cluster);
-    p_iter->ffd.start_cluster = p_ent->start_cluster;
-    VFiPFPATH_InitTokenOfPath(&token, (s8*)p_pos, VFiPFSTR_GetCodeMode(p_path));
-
-    for (err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard); token.p_head != NULL; err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard)) {
-        if (err != 0) {
-            return err;
-        }
-        if (no_look_last_token != 0 && VFiPFSTR_StrNCmp(&token, (const s8*)"", 2, 0, 1) == 0) {
-            break;
-        }
-        if (!(p_ent->attr & 0x10)) {
-            return 2;
-        }
-        if ((u16)VFiPFSTR_StrLen(&token) == 0) {
-            return 2;
-        }
-        p_iter->ffd.start_cluster = p_ent->start_cluster;
-        VFiPFFAT_ResetFFD(&p_iter->ffd, &p_iter->ffd.start_cluster);
-        err = pfent_iter_initialize(p_iter, 0);
-        if (err != 0) {
-            return err;
-        }
-        cluster = *p_iter->ffd.p_start_cluster;
-        name_len = 0;
-        if (VFiPFSTR_StrNCmp(&token, (const s8*)"..\\", 1, 0, 3) == 0 || VFiPFSTR_StrNCmp(&token, (const s8*)"../", 1, 0, 3) == 0 ||
-            VFiPFSTR_StrCmp(&token, (const s8*)"..") == 0) {
-            if (VFipf_strcmp((u8*)p_ent->short_name, (u8*)"..") != 0) {
-                if (p_ent->num_entry_LFNs != 0) {
-                    name_len = VFiPFPATH_GetLengthFromUnicode(p_ent->long_name) + 1;
-                } else {
-                    name_len = VFiPFPATH_GetLengthFromShortname(p_ent->short_name) + 1;
-                }
-            }
-        }
-        err = VFiPFENT_ITER_DoFindEntry(p_iter, p_ent, &token, 0x7F, 0, &is_found, 1);
-        if (err != 0) {
-            return err;
-        }
-        if (is_found == 0) {
-            err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard);
-            if (err != 0) {
-                return err;
-            }
-            return (token.p_head == NULL) + 2;
-        }
-        if (wildcard == 0) {
-            if ((p_ent->attr & 0x10) && p_ent->start_cluster == 1) {
-                p_ent->path_len = 3;
-            } else if ((p_ent->attr & 0x10) && VFipf_strcmp((u8*)p_ent->short_name, (u8*)"..") == 0) {
-                if (name_len != 0) {
-                    p_ent->path_len -= name_len;
-                } else {
-                    dir_ent.start_cluster = p_ent->start_cluster;
-                    VFiPFFAT_ResetFFD(&p_iter->ffd, &dir_ent.start_cluster);
-                    err = pfent_iter_initialize(p_iter, 0);
-                    if (err != 0) {
-                        return err;
-                    }
-                    err = VFiPFENT_ITER_FindCluster(p_iter, &dir_ent, cluster, &is_found);
-                    if (err != 0) {
-                        return err;
-                    }
-                    if (is_found == 0) {
-                        return 2;
-                    }
-                    if (dir_ent.num_entry_LFNs != 0) {
-                        p_ent->path_len -= VFiPFPATH_GetLengthFromUnicode(dir_ent.long_name) + 1;
-                    } else {
-                        p_ent->path_len -= VFiPFPATH_GetLengthFromShortname(dir_ent.short_name) + 1;
-                    }
-                }
-            } else if (!(p_ent->attr & 0x10) || p_ent->short_name[0] != '.') {
-                p_ent->path_len = p_ent->path_len + (u16)VFiPFSTR_StrNumChar(&token, 1) + 1;
-                if (VFiPFSTR_StrNCmp(&token, (const s8*)"", 2, 0, 1) != 0) {
-                    p_ent->path_len -= (u16)VFiPFSTR_StrNumChar(&token, 2);
-                }
-            }
-        }
-    }
-    return 0;
-}
-
-// TODO: clean up, give variables real names
-s32 VFiPFENT_ITER_GetEntryOfPath(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_VOLUME* p_vol, PF_STR* p_path, u32 no_look_last_token) {
-    return fn_803B4910(p_iter, p_ent, p_vol, p_path, 0, no_look_last_token);
-}
-
-// TODO: clean up, give variables real names
-s32 fn_803B5644(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_VOLUME* p_vol, PF_STR* p_path) {
-    return fn_803B4910(p_iter, p_ent, p_vol, p_path, 1, 1);
-}
-
-// ---------------------------------------------------------------- pf_fat
-
-s32 VFiPFFAT32_WriteFATEntry(PF_VOLUME* p_vol, u32 cluster, u32 value) {
-    u32 fat_value = value;
-    u32 sector;
-    u16 pos;
-    u32 offset;
-    u32 entry;
-    s32 err;
-
-    if (p_vol == NULL) return 10;
-    if ((cluster < 2 || cluster >= p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
-    offset = cluster * 4;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    pos = offset & (p_vol->bpb.bytes_per_sector - 1);
-    err = VFiPFSEC_ReadFAT(p_vol, (u8*)&entry, sector, pos, 4);
-    if (err != 0) return err;
-    entry = ((entry << 24) | ((entry << 8) & 0xFF0000)) | ((entry >> 24) | ((entry >> 8) & 0xFF00));
-    entry &= 0xF0000000;
-    entry |= fat_value & 0x0FFFFFFF;
-    entry = ((entry << 24) | ((entry << 8) & 0xFF0000)) | ((entry >> 24) | ((entry >> 8) & 0xFF00));
-    return VFiPFSEC_WriteFAT(p_vol, (u8*)&entry, sector, pos, 4);
-}
-
-s32 VFiPFFAT_SearchForNumFreeClusters(PF_VOLUME* p_vol, u32 start_cluster, u32 end_cluster, u32 num_cluster, u32* p_start_free_cluster, u32* p_last_free_cluster) {
-    u32 limit;
-    u32 num_free;
-    u32 best_start;
-    u32 best_num;
-    u32 wrapped;
-    u32 first_cluster;
-    u32 value;
-    PF_CACHE_PAGE* p_page;
-    s32 err;
-
-    *p_start_free_cluster = 0xFFFFFFFF;
-    *p_last_free_cluster = 0xFFFFFFFF;
-    wrapped = 0;
-    num_free = 0;
-    best_start = 0xFFFFFFFF;
-    limit = p_vol->bpb.num_clusters + 2;
-    best_num = 0;
-    if (start_cluster < 2 || start_cluster >= limit) {
-        start_cluster = 2;
-    }
-    if (end_cluster < 2 || end_cluster >= limit) {
-        end_cluster = limit - 1;
-    }
-    first_cluster = start_cluster;
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_cluster);
-    if (err != 0) {
-        return err;
-    }
-    p_page->option = 0;
-
-    while (start_cluster <= end_cluster) {
-        if (limit <= start_cluster) {
-            start_cluster = 2;
-        }
-        switch (p_vol->bpb.fat_type) {
-        case FAT_12:
-            err = VFiPFFAT12_ReadFATEntryPage(p_vol, (u16)start_cluster, &value, &p_page);
-            break;
-        case FAT_16:
-            err = VFiPFFAT16_ReadFATEntryPage(p_vol, start_cluster, &value, &p_page);
-            break;
-        case FAT_32:
-            err = VFiPFFAT32_ReadFATEntryPage(p_vol, start_cluster, &value, &p_page);
-            break;
-        default:
-            err = 0xF;
-            break;
-        }
-        if (err != 0) {
-            return err;
-        }
-        if (value == 0) {
-            if (*p_start_free_cluster == 0xFFFFFFFF) {
-                *p_start_free_cluster = start_cluster;
-            }
-            num_free++;
-            if (num_free >= num_cluster) {
-                *p_last_free_cluster = start_cluster;
-                return 0;
-            }
-        } else {
-            if (best_num < num_free) {
-                best_start = *p_start_free_cluster;
-                best_num = num_free;
-            }
-            *p_start_free_cluster = 0xFFFFFFFF;
-            num_free = 0;
-        }
-        start_cluster++;
-        if (wrapped == 0 && num_free == 0 && start_cluster > 2 && start_cluster == end_cluster) {
-            end_cluster = first_cluster;
-            start_cluster = 2;
-            wrapped = 1;
-        }
-    }
-
-    if (best_num < num_free) {
-        best_start = *p_start_free_cluster;
-        best_num = num_free;
-    }
-    if (best_num != 0) {
-        *p_start_free_cluster = best_start;
-        *p_last_free_cluster = (best_num + best_start) - 1;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_UpdateFATEntry(PF_VOLUME* p_vol, PF_CACHE_PAGE* p_page) {
-    s32 err = 0;
-
-    if ((p_page->stat & 2) == 2) {
-        err = VFiPFCACHE_WriteFATPage(p_vol, p_page);
-    }
-
-    return err;
-}
-
-// HYPOTHESIS: fsi_flag bit 1 means an FSINFO sector exists, bit 2 means its free count is stale.
-s32 fn_803B80F0(PF_VOLUME* p_vol) { // VFiPFFAT_RefreshFSINFO
-    u16 flag;
-    s32 err;
-
-    err = 0;
-    if (p_vol->bpb.fat_type != FAT_32) {
-        return 0xC;
-    }
-    flag = p_vol->fsi_flag;
-    if ((flag & 2) == 0) {
-        return 0x24;
-    }
-    if ((flag & 4) != 0) {
-        err = VFiPFDRV_StoreFreeCountToFSINFO(p_vol);
-    }
-    return err;
-}
-
-s32 VFiPFFAT_GetContinuousSector(PF_FFD* p_ffd, u32 file_sector_index, u32 size, u32* p_sector, u32* p_num_sector) {
-    PF_VOLUME* p_vol;
-    u32 cluster;
-    u32 sector;
-    s32 err;
-
-    cluster = 0xFFFFFFFF;
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    if (p_ffd->p_hint == NULL) {
-        return 10;
-    }
-    if (p_ffd->file_version == 0) {
-        return 10;
-    }
-    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
-        return 10;
-    }
-    p_vol = p_ffd->p_vol;
-    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
-        return 0x23;
-    }
-    if (file_sector_index >= ((0xFFFFFFFF >> p_vol->bpb.log2_bytes_per_sector) + 1)) {
-        return 0x25;
-    }
-
-    sector = *p_sector;
-    if (sector != 0xFFFFFFFF) {
-        cluster = ((sector - p_vol->bpb.first_data_sector) >> p_vol->bpb.log2_sectors_per_cluster) + 2;
-    } else {
-        err = VFiPFFAT_GetSectorSpecified(p_ffd, file_sector_index, 0, p_sector);
-        if (err != 0) {
-            return err;
-        }
-        sector = *p_sector;
-        if (sector != 0xFFFFFFFF) {
-            cluster = ((sector - p_vol->bpb.first_data_sector) >> p_vol->bpb.log2_sectors_per_cluster) + 2;
-        }
-    }
-
-    if (sector != 0xFFFFFFFF) {
-        *p_num_sector = (p_vol->bpb.first_data_sector + ((cluster - 1) << p_vol->bpb.log2_sectors_per_cluster)) - sector;
-    } else {
-        *p_num_sector = 0;
-    }
-
-    if (*p_sector != 0xFFFFFFFF && (*p_num_sector << p_vol->bpb.log2_bytes_per_sector) < size) {
-        err = VFiPFFAT_GetClusterContinuousSectorInChain(p_ffd, cluster, (file_sector_index >> p_vol->bpb.log2_sectors_per_cluster) + 1, size, p_num_sector);
-        if (err != 0) {
-            return err;
-        }
-    }
-    return 0;
-}
-
-// TODO: clean up, give variables real names
-s32 VFiPFFAT_MakeRootDir(PF_VOLUME* p_vol) {
-    u32 num_success;
-    PF_CACHE_PAGE* p_page;
-    s32 err;
-    u32 sector;
-    u32 i;
-    enum FatType fat_type = p_vol->bpb.fat_type;
-    u32 cluster = p_vol->bpb.root_dir_cluster;
-    u32 eoc = lbl_804169B0[fat_type].eoc2;
-
-    switch (fat_type) {
-    case FAT_12:
-        if (eoc > 0xFFF) err = 0x10;
-        else err = VFiPFFAT12_WriteFATEntry(p_vol, cluster, eoc);
-        break;
-    case FAT_16:
-        if (eoc > 0xFFFF) err = 0x10;
-        else err = VFiPFFAT16_WriteFATEntry(p_vol, cluster, eoc);
-        break;
-    case FAT_32:
-        if (eoc > 0xFFFFFFF) err = 0x10;
-        else err = VFiPFFAT32_WriteFATEntry(p_vol, cluster, eoc);
-        break;
-    default:
-        err = 0xF;
-    }
-    if (err != 0) return err;
-    err = VFiPFCACHE_FlushFATCache(p_vol);
-    if (err != 0) return err;
-    err = VFiPFCACHE_AllocateDataPage(p_vol, 0xFFFFFFFF, &p_page);
-    if (err != 0) return err;
-    VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
-    sector = p_vol->bpb.first_data_sector + ((p_vol->bpb.root_dir_cluster - 2) << p_vol->bpb.log2_sectors_per_cluster);
-    for (i = 0; i < p_vol->bpb.sectors_per_cluster; i++) {
-        err = VFiPFSEC_WriteData(p_vol, p_page->p_buf, sector + i, 0, p_vol->bpb.bytes_per_sector, &num_success, 0);
-        if (err != 0) {
-            VFiPFCACHE_FreeDataPage(p_vol, p_page);
-            return err;
-        }
-        if (num_success != p_vol->bpb.bytes_per_sector) {
-            VFiPFCACHE_FreeDataPage(p_vol, p_page);
-            return 0x11;
-        }
-    }
-    VFiPFCACHE_FreeDataPage(p_vol, p_page);
-    return 0;
-}
-
-void VFiPFFAT_InitHint(PF_FAT_HINT* p_hint) {
-    p_hint->chain_index = 0;
-    p_hint->cluster = 0;
-    p_hint->file_version = 0;
-}
-
-s32 VFiPFFAT_ReadValueToSpecifiedCluster(PF_VOLUME* p_vol, u32 cluster, u32* value) {
-    s32 err;
-
-    switch (p_vol->bpb.fat_type) {
-    case FAT_12:
-        err = VFiPFFAT12_ReadFATEntry(p_vol, (u16)cluster, value);
-        break;
-    case FAT_16:
-        err = VFiPFFAT16_ReadFATEntry(p_vol, cluster, value);
-        break;
-    case FAT_32:
-        err = VFiPFFAT32_ReadFATEntry(p_vol, cluster, value);
-        break;
-    default:
-        err = 0xF;
-        *value = 0xFFFFFFFF;
-        break;
-    }
-    if (err != 0) {
-        return err;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_FinalizeFFD(PF_FFD* p_ffd) {
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    p_ffd->cluster_link.buffer = NULL;
-    return 0;
-}
-
-// TODO: clean up, give variables real names
-u32 VFiPFFAT_GetValueOfEOC2(PF_VOLUME* p_vol) {
-    return lbl_804169B0[p_vol->bpb.fat_type].eoc2;
-}
-
-s32 VFiPFFAT_ResetFFD(PF_FFD* p_ffd, u32* p_start_cluster) {
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    if (p_start_cluster == NULL) {
-        return 10;
-    }
-    p_ffd->p_start_cluster = p_start_cluster;
-    p_ffd->file_version = 1;
-    if (p_ffd->p_hint != NULL) {
-        p_ffd->p_hint->file_version = 0;
-    }
-    p_ffd->last_access_cluster.cluster = 0;
-    p_ffd->last_access_cluster.chain_index = 0;
-    p_ffd->last_cluster.num_last_cluster = 0;
-    p_ffd->last_cluster.max_chain_index = 0;
-    p_ffd->cluster_link.buffer = NULL;
-    return 0;
-}
-
-s32 VFiPFFAT_InitFFD(PF_FFD* p_ffd, PF_FAT_HINT* p_hint, PF_VOLUME* p_vol, u32* p_start_cluster) {
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    if (p_start_cluster == NULL) {
-        return 10;
-    }
-    p_ffd->p_hint = p_hint;
-    p_ffd->p_vol = p_vol;
-    if (p_ffd != NULL && p_start_cluster != NULL) {
-        p_ffd->p_start_cluster = p_start_cluster;
-        p_ffd->file_version = 1;
-        if (p_hint != NULL) {
-            p_hint->file_version = 0;
-        }
-        p_ffd->last_access_cluster.cluster = 0;
-        p_ffd->last_access_cluster.chain_index = 0;
-        p_ffd->last_cluster.num_last_cluster = 0;
-        p_ffd->last_cluster.max_chain_index = 0;
-        p_ffd->cluster_link.buffer = NULL;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT16_WriteFATEntry(PF_VOLUME* p_vol, u32 cluster, u32 value) {
-    u32 offset;
-    u16 entry;
-    u16 sector;
-    u16 pos;
-
-    if (p_vol == NULL) {
-        return 10;
-    }
-    if (cluster < 2 || cluster >= p_vol->bpb.num_clusters + 2) {
-        if (cluster != 0 && cluster != 1) {
-            return 14;
-        }
-    }
-    offset = cluster << 1;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    pos = (u16)(offset & (p_vol->bpb.bytes_per_sector - 1));
-    entry = ((value << 8) & 0xFF00) | ((value >> 8) & 0xFF);
-    return VFiPFSEC_WriteFAT(p_vol, (const u8*)&entry, sector, pos, 2);
-}
-
-s32 VFiPFFAT_UpdateAlternateFATEntry(PF_VOLUME* p_vol, u8* p_buf, u32 sector, u32 size) {
-    u32 sectors_per_fat;
-    u32 diff;
-    u32 quot;
-    u32 num_success;
-    s32 err;
-    s32 result;
-    u32 fat_index;
-
-    sectors_per_fat = p_vol->bpb.sectors_per_FAT;
-    diff = sector - p_vol->bpb.num_reserved_sectors;
-    quot = diff / sectors_per_fat;
-    result = 0;
-    if (quot != 0) {
-        sector = diff - quot * sectors_per_fat;
-        fat_index = 0;
-    } else {
-        sector = sector + sectors_per_fat;
-        fat_index = 1;
-    }
-    while (fat_index < p_vol->bpb.num_active_FATs) {
-        err = VFiPFDRV_lwrite(p_vol, p_buf, sector, size, &num_success);
-        if (err != 0 && result == 0) {
-            result = err;
-        }
-        if (num_success != size) {
-            result = 0x11;
-        }
-        fat_index++;
-        sector += p_vol->bpb.sectors_per_FAT;
-    }
-    return result;
-}
-
-// ---------------------------------------------------------------- pf_file
-
-u32 VFiPFFILE_Cursor_AdvanceToRead(PF_FILE* p_file, u32 n, u32 sector) {
-    u32 new_sector;
-    u32 sector_offset;
-    u32 ok;
-    PF_VOLUME* p_vol;
-    PF_VOLUME* p_vol_end;
-
-    ok = 1;
-    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
-    sector_offset = p_file->cursor.offset_in_sector + n;
-    new_sector = sector + (sector_offset >> p_vol->bpb.log2_bytes_per_sector);
-    if (p_file->cursor.position + n < p_file->p_sfd->dir_entry.file_size) {
-        if (((p_vol->bpb.bytes_per_sector - 1) & sector_offset) != 0) {
-            p_file->cursor.sector = new_sector;
-        } else {
-            p_file->cursor.sector = 0xFFFFFFFF;
-        }
-        p_file->cursor.position = p_file->cursor.position + n;
-    } else if (p_file->p_sfd->dir_entry.file_size == 0) {
-        p_file->cursor.sector = 0xFFFFFFFF;
-        p_file->cursor.position = 0;
-        if (n != 0) {
-            ok = 0;
-        }
-    } else {
-        ok = 0;
-        p_file->cursor.sector = 0xFFFFFFFF;
-        p_file->cursor.position = p_file->p_sfd->dir_entry.file_size;
-    }
-    if (p_file == NULL) {
-        p_vol_end = NULL;
-    } else {
-        p_vol_end = p_file->p_sfd->dir_entry.p_vol;
-    }
-    p_file->cursor.file_sector_index = p_file->cursor.position >> p_vol_end->bpb.log2_bytes_per_sector;
-    p_file->cursor.offset_in_sector = p_file->cursor.position & (p_vol_end->bpb.bytes_per_sector - 1);
-    VFiPFCLUSTER_UpdateLastAccessCluster(p_file, new_sector);
-    return ok;
-}
-
-s32 VFiPFFILE_fopen(PF_STR* p_path_str, s32 mode, PF_FILE** pp_file) {
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (pp_file == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    *pp_file = NULL;
-    if (p_path_str == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = VFiPFPATH_GetVolumeFromPath(p_path_str);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    if (VFiPFDRV_IsWProtected(p_vol) != 0 && mode != 2) {
-        return 11;
-    }
-    err = VFiPFFILE_p_fopen(p_vol, p_path_str, mode, pp_file);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    p_vol->num_opened_files++;
-    return err;
-}
-
-s32 VFiPFFILE_fread(u8* p_buf, u32 size, u32 count, PF_FILE* p_file, u32* p_count_read) {
-    const u8* base;
-    PF_SFD* p_sfd;
-    PF_VOLUME* p_vol;
-    u32 bit0;
-    u32 size_read;
-    s32 err;
-
-    if (p_count_read == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    *p_count_read = 0;
-    base = (const u8*)&lbl_8053B248;
-    if (base > (const u8*)p_file || base + sizeof(lbl_8053B248) < (const u8*)p_file) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if (p_file == NULL) {
-        p_vol = NULL;
-    } else {
-        p_vol = p_file->p_sfd->dir_entry.p_vol;
-    }
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 0x26;
-        p_file->p_sfd->ffd.p_vol->last_error = 0x26;
-        p_file->last_error = 0x26;
-        return 0x26;
-    }
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    if (p_file == NULL) {
-        goto bad26;
-    }
-    p_sfd = p_file->p_sfd;
-    if (p_sfd == NULL) {
-        goto bad26;
-    }
-    if ((p_file->stat & 1) == 0) {
-        goto bad26;
-    }
-    bit0 = p_sfd->stat & 1;
-    if (bit0 == 0) {
-        goto bad26;
-    }
-    if ((p_sfd->stat & 2) != 0) {
-        goto check_sfd_again;
-    }
-bad26:
-    lbl_8053B248.last_error = 0x26;
-    p_vol->last_error = 0x26;
-    return 0x26;
-check_sfd_again:
-    if (bit0 == 0) {
-        goto bad26b;
-    }
-    if ((p_sfd->stat & 2) != 0) {
-        goto sfd_ok;
-    }
-bad26b:
-    lbl_8053B248.last_error = 0x26;
-    p_vol->last_error = 0x26;
-    return 0x26;
-sfd_ok:
-    if (p_buf == NULL || count == 0 || size == 0) {
-        lbl_8053B248.last_error = 10;
-        p_file->p_sfd->ffd.p_vol->last_error = 10;
-        p_file->last_error = 10;
-        return 10;
-    }
-    p_vol->cache.signature = p_file;
-    err = VFiPFFILE_p_fread(p_vol, p_buf, size, count, p_file, &size_read);
-    *p_count_read = size_read;
-    p_vol->cache.signature = NULL;
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_file->p_sfd->ffd.p_vol->last_error = err;
-        p_file->last_error = err;
-    }
-    return err;
-}
-
-s32 VFiPFFILE_Cursor_Read(PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
-    u32 num_read;
-    s32 err;
-    PF_VOLUME* p_vol;
-
-    p_file->p_sfd->ffd.p_hint = &p_file->hint;
-    *p_size_read = 0;
-    if (p_file == NULL) p_vol = NULL; else p_vol = p_file->p_sfd->dir_entry.p_vol;
-    err = VFiPFFILE_Cursor_ReadHeadSector(p_vol, p_file, p_buf, size, &num_read);
-    *p_size_read += num_read;
-    if (err != 0) return err;
-    if (num_read >= size) return 0;
-    size -= num_read;
-    while (size >= p_vol->bpb.bytes_per_sector) {
-        err = VFiPFFILE_Cursor_ReadBodySectors(p_vol, p_file, p_buf + *p_size_read, size, &num_read);
-        *p_size_read += num_read;
-        if (err != 0) return err;
-        if (num_read == 0) break;
-        size -= num_read;
-    }
-    err = VFiPFFILE_Cursor_ReadTailSector(p_vol, p_file, p_buf + *p_size_read, size, &num_read);
-    *p_size_read += num_read;
-    if (err != 0) return err;
-    return 0;
-}
-
-s32 VFiPFFILE_GetOpenedFile(PF_DIR_ENT* p_ent, PF_DIR_ENT** pp_open_ent) {
-    int i;
-
-    if (p_ent == NULL || pp_open_ent == NULL || p_ent->p_vol == NULL) {
-        return 10;
-    }
-    *pp_open_ent = NULL;
-    for (i = 0; i < 5; i++) {
-        if ((p_ent->p_vol->sfds[i].stat & 1) && (p_ent->p_vol->sfds[i].stat & 2) &&
-            p_ent->p_vol == p_ent->p_vol->sfds[i].dir_entry.p_vol &&
-            p_ent->entry_sector == p_ent->p_vol->sfds[i].dir_entry.entry_sector &&
-            p_ent->entry_offset == p_ent->p_vol->sfds[i].dir_entry.entry_offset) {
-            *pp_open_ent = &p_ent->p_vol->sfds[i].dir_entry;
-        }
-    }
-    return 0;
-}
-
-void VFiPFFILE_FinalizeAllFiles(PF_VOLUME* p_vol) {
-    u16 i;
-    PF_SFD* p_sfd;
-
-    for (i = 0; i < 5; i++) {
-        p_sfd = &p_vol->sfds[i];
-        p_sfd->stat = 0;
-        VFiPFFAT_FinalizeFFD(&p_sfd->ffd);
-    }
-    p_vol->ufds[0].stat &= ~1;
-    p_vol->ufds[1].stat &= ~1;
-    p_vol->ufds[2].stat &= ~1;
-    p_vol->ufds[3].stat &= ~1;
-    p_vol->ufds[4].stat &= ~1;
-    p_vol->num_opened_files = 0;
-}
-
-// ---------------------------------------------------------------- pf_path
-
-// TODO: clean up, give variables real names
-s32 VFiPFPATH_SplitPath(PF_STR* p_path, PF_STR* p_dir_path, PF_STR* p_filename) {
-    return fn_803BD16C(p_path, p_dir_path, p_filename, 0);
-}
-
-// TODO: clean up, give variables real names
-s32 fn_803BE3D0(PF_STR* p_path, PF_STR* p_dir_path, PF_STR* p_filename) {
-    return fn_803BD16C(p_path, p_dir_path, p_filename, 1);
-}
-
-s32 VFiPFPATH_cmpNameUni(const u16* p_name, PF_STR* sPattern) {
-    return VFiPFPATH_MatchFileNameWithPattern((const s8*)p_name, sPattern, 1) == 0;
-}
-
-// TODO: clean up, give variables real names
-s32 VFiPFPATH_cmpTailSFN(const s8* sfn_name, const s8* pattern) {
-    return VFipf_strcmp((u8*)sfn_name, (u8*)pattern) != 0;
-}
-
-void VFiPFPATH_InitTokenOfPath(PF_STR* p_str, s8* path, u32 code_mode) {
-    p_str->p_head = path;
-    p_str->p_tail = path;
-    p_str->code_mode = code_mode;
-}
-
-// TODO: clean up, give variables real names
-PF_VOLUME* VFiPFPATH_GetVolumeFromPath(PF_STR* p_path) {
-    s8 drv_char;
-
-    if (VFiPFSTR_StrLen(p_path) == 0) {
-        return NULL;
-    }
-    if (VFiPFSTR_StrNumChar(p_path, 1) >= 2 && VFiPFSTR_StrNCmp(p_path, lbl_8059FE60, 1, 1, 1) == 0) {
-        VFiPFSTR_ToUpperNStr(p_path, 1, &drv_char);
-        return VFiPFVOL_GetVolumeFromDrvChar(drv_char);
-    }
-    return VFiPFVOL_GetCurrentVolume();
-}
-
-// TODO: clean up, give variables real names
-s32 VFiPFPATH_transformInUnicode(u16* sDestStr, const s8* sSrcStr) {
-    s16 oem_width;
-    s16 uni_width;
-    s32 offset;
-    s32 num_char;
-
-    num_char = 0;
-    offset = 0;
-    while (sSrcStr[offset] != 0) {
-        s32 width = lbl_8053B248.codeset.oem2unicode(sSrcStr + offset, sDestStr);
-        VFiPFCODE_Divide_Width(width, &oem_width, &uni_width);
-        num_char++;
-        sDestStr += uni_width >> 1;
-        offset += oem_width;
-    }
-    *sDestStr = 0;
-    return num_char;
-}
 
 s32 VFiPFPATH_parseShortNameNumeric(s8* buf, u32 num);
 
@@ -1787,69 +312,6 @@ static inline int update_suffix(s8 *buf, u32 num, int i, int j,
     return 0;
 }
 
-s32 VFiPFPATH_parseShortNameNumeric(s8 *buf, u32 num)
-{
-    int i, j;
-    u32 n, ext, end, pos;
-
-    if (num == 0)
-        return 0;
-
-    i = 1;
-    while (buf[i] != 0x7E)
-        i++;
-
-    j = i + 1;
-    while (buf[j] != '.' && buf[j] != 0)
-        j++;
-
-    ext = j + 1;
-    if (buf[j] == '.' && buf[ext] != 0) {
-        end = ext + 1;
-        while (buf[end] != 0)
-            end++;
-    } else {
-        end = ext;
-    }
-
-    return update_suffix(buf, num, i, j, ext, end, &n, &pos);
-}
-
-// ---------------------------------------------------------------- pf_sector
-
-// TODO: clean up, give variables real names
-s32 VFiPFSEC_ReadFAT(PF_VOLUME* p_vol, u8* p_buf, u32 sector, u16 offset, u16 size) {
-    PF_CACHE_PAGE* p_page;
-    s32 err;
-
-    if (p_vol == NULL) return 10;
-    if (p_buf == NULL) return 10;
-    if ((p_vol->flags & 1) == 0 || VFiPFDRV_IsInserted(p_vol) == 0) {
-        return 9;
-    }
-    err = VFiPFCACHE_ReadFATPage(p_vol, sector, &p_page);
-    if (err != 0) return err;
-    VFipf_memcpy(p_buf, p_page->p_buf + offset, size);
-    return 0;
-}
-
-s32 VFiPFSEC_WriteFAT(PF_VOLUME* p_vol, const u8* p_buf, u32 sector, u16 offset, u16 size) {
-    PF_CACHE_PAGE* p_page;
-    s32 err;
-
-    if (p_vol == NULL) return 10;
-    if (p_buf == NULL) return 10;
-    if ((p_vol->flags & 1) == 0 || VFiPFDRV_IsInserted(p_vol) == 0 || VFiPFDRV_IsWProtected(p_vol) != 0) {
-        return 9;
-    }
-    err = VFiPFCACHE_ReadFATPage(p_vol, sector, &p_page);
-    if (err != 0) return err;
-    VFipf_memcpy(p_page->p_buf + offset, p_buf, size);
-    err = VFiPFCACHE_WriteFATPage(p_vol, p_page);
-    if (err != 0) return err;
-    return 0;
-}
-
 // ---------------------------------------------------------------- pf_volume
 
 static inline s32 pfvol_release_driver(PF_VOLUME* p_vol, u32 mode) {
@@ -1865,638 +327,11 @@ static inline s32 pfvol_release_driver(PF_VOLUME* p_vol, u32 mode) {
     return 0;
 }
 
-// TODO: clean up, give variables real names
-s32 VFiPFVOL_p_unmount(PF_VOLUME* p_vol, u32 mode) {
-    s32 result = 0;
-    s32 err;
-
-    if (!(p_vol->flags & 2))
-        return 9;
-
-    VFiPFFILE_FinalizeAllFiles(p_vol);
-    VFiPFDIR_FinalizeAllDirs(p_vol);
-    err = VFiPFCACHE_FlushAllCaches(p_vol);
-
-    if (err != 0)
-        result = err;
-
-    if (err == 0 || (mode & 1)) {
-        VFiPFCACHE_FreeAllCaches(p_vol);
-        err = pfvol_release_driver(p_vol, mode);
-        if (err != 0 && result == 0)
-            result = err;
-    }
-
-    if (result == 0 || (mode & 1))
-        --lbl_8053B248.num_mounted_volumes;
-
-    return result;
-}
-
-// TODO: clean up, give variables real names
-PF_VOLUME* VFiPFVOL_GetVolumeFromDrvChar(s8 drv_char) {
-    s16 index = VFipf_toupper(drv_char) - 'A';
-
-    if (index < 0 || index >= 26) {
-        return NULL;
-    }
-    return &lbl_8053B248.volumes[index];
-}
-
-// TODO: clean up, give variables real names
-void VFiPFVOL_LoadVolumeLabelFromBuf(const u8* buf, PF_VOLUME* p_vol) {
-    VFipf_memcpy(p_vol->label, buf, 11);
-    p_vol->label[11] = 0;
-}
-
-// TODO: clean up, give variables real names
-s32 VFiPFVOL_errnum(void) {
-    return lbl_8053B248.last_error;
-}
-
-// TODO: clean up, give variables real names
-s32 VFiPFVOL_unmount(s8 drv_char, u32 mode) {
-    s16 index;
-    PF_VOLUME* p_vol;
-    s32 result;
-    s32 err;
-
-    result = 0;
-    index = VFipf_toupper(drv_char) - 'A';
-    if (index < 0 || index >= 26) {
-        p_vol = NULL;
-    } else {
-        p_vol = &lbl_8053B248.volumes[index];
-    }
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if (!(p_vol->flags & 1)) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if (mode != 0 && !(mode & 1)) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    if (((p_vol->flags >> 1) & 1) & VFiPFDRV_IsDetected(p_vol)) {
-        VFiPFFILE_FinalizeAllFiles(p_vol);
-        VFiPFDIR_FinalizeAllDirs(p_vol);
-        VFiPFCACHE_FreeAllCaches(p_vol);
-        if (VFiPFDRV_unmount(p_vol, 1) == 0) {
-            if (p_vol->flags & 2) {
-                p_vol->current_dir[0].stat = 0;
-            }
-            p_vol->flags &= ~2;
-        }
-        lbl_8053B248.num_mounted_volumes--;
-    }
-    if (!(p_vol->flags & 2)) {
-        return 0;
-    }
-    if (p_vol->num_opened_files != 0 || p_vol->num_opened_directories != 0) {
-        result = 1;
-        lbl_8053B248.last_error = 0x13;
-        p_vol->last_error = 0x13;
-        if (!(mode & 1)) {
-            return 0x13;
-        }
-    }
-    err = VFiPFVOL_p_unmount(p_vol, mode);
-    if (err != 0 && result == 0) {
-        result = 1;
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        if (!(mode & 1)) {
-            result = err;
-        }
-    }
-    return result;
-}
-
-// HYPOTHESIS: VFiPFVOL_format. Pass the format parameter through to the mount helper.
-s32 fn_803C1F84(s8 drv_char, const u8* param) {
-    s16 index;
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    index = VFipf_toupper(drv_char) - 'A';
-    if (index < 0 || index >= 26) {
-        p_vol = NULL;
-    } else {
-        p_vol = &lbl_8053B248.volumes[index];
-    }
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if (!(p_vol->flags & 1)) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    if (VFiPFDRV_IsInserted(p_vol) == 0) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    if (p_vol->num_opened_files != 0) {
-        VFiPFFILE_FinalizeAllFiles(p_vol);
-        VFiPFCACHE_FreeAllCaches(p_vol);
-    }
-    if (p_vol->num_opened_directories != 0) {
-        VFiPFDIR_FinalizeAllDirs(p_vol);
-    }
-    err = fn_803C093C(p_vol, param);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    p_vol->fsi_flag |= 4;
-    if (p_vol->bpb.fat_type == FAT_32) {
-        p_vol->num_free_clusters = p_vol->bpb.num_clusters - 1;
-    } else {
-        p_vol->num_free_clusters = p_vol->bpb.num_clusters;
-    }
-    return 0;
-}
-
 s32 VFiPFVOL_InitModule(u32 config, void* param);
-
-s32 VFiPFFATFS_initializeFATFS(u32 config, void* param) {
-    return VFiPFVOL_InitModule(config, param);
-}
-
-// HYPOTHESIS: bits outside 0x00030000 are rejected, and setting both of those bits is rejected.
-// The 0x00010000 test is applied to the volume-set config twice.
-s32 VFiPFVOL_InitModule(u32 config, void* param) {
-    PF_VOLUME* p_vol;
-    s32 i;
-
-    if ((config & ~0x00030000u) != 0) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if ((config & 0x00030000u) == 0x00030000u) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    if ((config & 0x00010000u) != 0) {
-        lbl_8053B248.config |= 0x00010000u;
-    } else {
-        lbl_8053B248.config &= ~0x00010000u;
-    }
-    lbl_8053B248.current_vol[0].p_vol = &lbl_8053B248.volumes[0];
-    lbl_8053B248.current_vol[0].stat |= 1;
-    lbl_8053B248.num_attached_drives = 0;
-    lbl_8053B248.num_mounted_volumes = 0;
-    if ((config & 0x00010000u) != 0) {
-        lbl_8053B248.config |= 0x00010000u;
-    } else {
-        lbl_8053B248.config &= ~0x00010000u;
-    }
-    lbl_8053B248.param = param;
-    lbl_8053B248.last_error = 0;
-    lbl_8053B248.last_driver_error = 0;
-    lbl_8053B248.setting = 1;
-    lbl_8053B248.codeset.oem2unicode = VFiPFCODE_CP932_OEM2Unicode;
-    lbl_8053B248.codeset.unicode2oem = VFiPFCODE_CP932_Unicode2OEM;
-    lbl_8053B248.codeset.oem_char_width = VFiPFCODE_CP932_OEMCharWidth;
-    lbl_8053B248.codeset.is_oem_mb_char = (u32 (*)(const s8, u32))VFiPFCODE_CP932_isOEMMBchar;
-    lbl_8053B248.codeset.unicode_char_width = VFiPFCODE_CP932_UnicodeCharWidth;
-    lbl_8053B248.codeset.is_unicode_mb_char = VFiPFCODE_CP932_isUnicodeMBchar;
-    p_vol = &lbl_8053B248.volumes[0];
-    i = 0;
-    do {
-        VFipf_memset(p_vol, 0, sizeof(*p_vol));
-        i += 1;
-        p_vol += 1;
-    } while (i < 26);
-    VFiPF_InitLockFile();
-    return 0;
-}
 
 // ---------------------------------------------------------------- pf_path (adapted from PFPATH_*)
 
-extern s8 lbl_8059FE88;
-extern s8 lbl_8059FE89;
-
-u32 VFiPFPATH_CheckExtShortNameSignature(PF_STR* p_str) {
-    s32 result = 0;
-    s8 signature[2];
-    signature[0] = lbl_8059FE88;
-    signature[1] = lbl_8059FE89;
-    if (p_str == NULL) {
-        return 10;
-    }
-    if (VFiPFSTR_StrNCmp(p_str, signature, 1, 0, 2) == 0) {
-        result = 1;
-    }
-    return result;
-}
-
-extern s8 lbl_805A49E0;
-extern s8 lbl_805A49E1;
-extern s8 lbl_8059FE64[4];
-extern s8 lbl_8059FE74[2];
-extern s8 lbl_8059FE78[2];
-
-u32 VFiPFPATH_GetExtShortNameIndex(PF_STR* p_str, u32* p_index) {
-    s8 signature[2];
-    s32 wide_off;
-    u32 result;
-    s16 pos;
-    s32 value;
-    s32 found;
-
-    signature[0] = lbl_805A49E0;
-    signature[1] = lbl_805A49E1;
-    result = 0;
-    if (p_str == NULL || p_index == NULL) {
-        return 10;
-    }
-    if (VFiPFSTR_StrNCmp(p_str, signature, 1, 0, 2) == 0) {
-        value = 0;
-        pos = 2;
-        wide_off = 4;
-        while (pos < 8 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE64, 1, pos, 1) != 0) {
-            s16 digit;
-            if (VFiPFSTR_GetCodeMode(p_str) == 1) {
-                digit = (s8)(VFiPFSTR_GetStrPos(p_str, 1)[pos]) - '0';
-            } else {
-                digit = *(const u16*)(VFiPFSTR_GetStrPos(p_str, 1) + wide_off) - '0';
-            }
-            if (digit < 0 || digit > 9) {
-                break;
-            }
-            value *= 10;
-            value += digit;
-            wide_off += 2;
-            pos++;
-        }
-        if (pos == 8) {
-            found = 0;
-            if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, 1, pos, 1) == 0
-                || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, 1, pos, 1) == 0) {
-                found = 1;
-            }
-            if (found == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)0, 1, pos, 1) == 0) {
-                *p_index = value;
-                result = 1;
-            }
-        }
-    }
-    return result;
-}
-
-u32 VFiPFPATH_GetLengthFromShortname(const s8* sSrc) {
-    s32 i;
-    u32 length;
-
-    i = 0;
-    length = 0;
-    while (sSrc[i] != 0) {
-        if (i == 8 && (sSrc[i] != ' ' || sSrc[i + 1] != ' ' || sSrc[i + 2] != ' ')) {
-            length++;
-        }
-        if (sSrc[i] != ' ') {
-            length++;
-        }
-        i++;
-    }
-    return length;
-}
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-s32 VFiPFPATH_AdjustExtShortName(s8* pName, u32 position) {
-    u32 num;
-    u32 i;
-    u32 div1;
-    u32 div2;
-
-    s8** pName_copy;
-
-    if (pName == 0) {
-        return 10;
-    }
-
-    pName += 7;
-    i = 7;
-    div1 = 10;
-    div2 = 1;
-
-    while ((i > 1) && (position != 0)) {
-        num = position / div1;
-        num = position - (num * div1);
-        pName_copy = &pName;
-
-        if (num != 0) {
-            position = position - num;
-            num = num / div2;
-            // TODO: Fakematch
-            *(*pName_copy) = (s8)((*pName) + ((s8)num));
-        }
-
-        div1 *= 10;
-        i -= 1;
-        pName -= 1;
-        div2 *= 10;
-    }
-
-    return 0;
-}
-
-u32 VFiPFPATH_GetLengthFromUnicode(const u16* str) {
-    s32 index = 0;
-    s32 length = 0;
-    s16 oem_width;
-    s16 uni_width;
-    s8 buf[2];
-    while (str[index] != 0) {
-        s32 width = lbl_8053B248.codeset.unicode2oem(str + index, buf);
-        VFiPFCODE_Divide_Width(width, &oem_width, &uni_width);
-        length += oem_width;
-        index += uni_width >> 1;
-    }
-    return length;
-}
-
-// ---------------------------------------------------------------- pf_file / pf_cluster (adapted)
-
-s32 VFiPFFILE_p_fread(PF_VOLUME* p_vol, u8* p_buf, u32 size, u32 count, PF_FILE* p_file, u32* p_count_read) {
-    u32 size_read;
-    s32 err;
-
-    size_read = 0;
-    *p_count_read = 0;
-    if ((p_file->open_mode & 8) == 0 && ((p_file->open_mode & 1) != 0 || (p_file->open_mode & 4) != 0)) {
-        return 10;
-    }
-    if ((p_file->p_sfd->lock.mode & 3) != 0 && p_file->lock_count == 0) {
-        return 25;
-    }
-    if (p_file->cursor.position >= p_file->p_sfd->dir_entry.file_size) {
-        return 28;
-    }
-    err = VFiPFFILE_Cursor_Read(p_file, p_buf, size * count, &size_read);
-    *p_count_read = size_read / size;
-    if (err != 0) {
-        return err;
-    }
-    return 0;
-}
-
 s32 VFiPFDIR_p_fstat(PF_VOLUME* p_vol, PF_STR* p_path, void* p_stat);
-
-s32 fn_803B1D30(PF_STR* p_path, void* p_stat) { // VFiPFDIR_fstat
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (p_path == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 9;
-        return 9;
-    }
-    if (p_stat == NULL) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    err = VFiPFDIR_p_fstat(p_vol, p_path, p_stat);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-    }
-    return err;
-}
-
-s32 VFiPFFAT_GetSectorAllocated(PF_FFD* p_ffd, u32 file_sector_index, u32 size, u32* p_sector, u32* p_num_sector) {
-    PF_VOLUME* p_vol;
-    s32 err;
-
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    if (p_ffd->p_hint == NULL) {
-        return 10;
-    }
-    if (p_ffd->file_version == 0) {
-        return 10;
-    }
-    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
-        return 10;
-    }
-    p_vol = p_ffd->p_vol;
-    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
-        return 0x23;
-    }
-    if (file_sector_index >= ((0xFFFFFFFF >> p_vol->bpb.log2_bytes_per_sector) + 1)) {
-        return 0x25;
-    }
-    err = VFiPFFAT_GetSector(p_ffd, file_sector_index, 2, size, p_sector, p_num_sector);
-    if (err != 0) {
-        return err;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_ReadFATSector(PF_VOLUME* p_vol, PF_CACHE_PAGE** p_page, u32 cluster) {
-    u32 offset;
-    s32 err;
-    u32 fat_idx;
-    u32 sector;
-    s32 action;
-
-    switch (p_vol->bpb.fat_type) {
-    case 0:
-        offset = (u16)(cluster + (cluster >> 1));
-        break;
-    case 1:
-        offset = cluster << 1;
-        break;
-    case 2:
-        offset = cluster << 2;
-        break;
-    default:
-        return 15;
-    }
-    fat_idx = 1;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    if (p_vol->bpb.ext_flags & 0x80) {
-        fat_idx = p_vol->bpb.ext_flags & 7;
-    }
-    do {
-        err = VFiPFCACHE_ReadFATPage(p_vol, sector, p_page);
-        if (err == 0x1000 && p_vol->p_callback != NULL) {
-            action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-            if (action == 0) {
-                continue;
-            }
-            if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_idx < p_vol->bpb.num_active_FATs) {
-                sector += p_vol->bpb.sectors_per_FAT;
-                fat_idx++;
-                continue;
-            }
-        }
-        if (err != 0) {
-            return err;
-        }
-    } while (err != 0);
-    return err;
-}
-
-s32 VFiPFFAT_GetBeforeChain(PF_VOLUME* p_vol, u32 start_cluster, u32 lActive, u32* p_cluster) {
-    u32 next_cluster;
-    PF_CACHE_PAGE* p_page;
-    u32 limit;
-    s32 err;
-
-    if (p_vol == NULL) {
-        *p_cluster = 0xFFFFFFFF;
-        return 10;
-    }
-    if (start_cluster < 2 || start_cluster >= p_vol->bpb.num_clusters + 2) {
-        *p_cluster = 0xFFFFFFFF;
-        return 10;
-    }
-    limit = lbl_804169B0[p_vol->bpb.fat_type].eoc1;
-    *p_cluster = 0xFFFFFFFF;
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_cluster);
-    if (err != 0) {
-        return err;
-    }
-    p_page->option = 0;
-    while (start_cluster < limit) {
-        switch (p_vol->bpb.fat_type) {
-        case FAT_12:
-            err = VFiPFFAT12_ReadFATEntryPage(p_vol, (u16)start_cluster, &next_cluster, &p_page);
-            break;
-        case FAT_16:
-            err = VFiPFFAT16_ReadFATEntryPage(p_vol, start_cluster, &next_cluster, &p_page);
-            break;
-        case FAT_32:
-            err = VFiPFFAT32_ReadFATEntryPage(p_vol, start_cluster, &next_cluster, &p_page);
-            break;
-        default:
-            err = 0xF;
-            break;
-        }
-        if (err != 0) {
-            return err;
-        }
-        if (lActive == next_cluster) {
-            *p_cluster = start_cluster;
-            return 0;
-        }
-        start_cluster--;
-        if (start_cluster < 2 || start_cluster >= p_vol->bpb.num_clusters + 2) {
-            if (start_cluster < limit) {
-                *p_cluster = lActive;
-                return 0;
-            }
-        }
-    }
-    return 0xD;
-}
-
-s32 VFiPFFAT_TraceClustersChain(PF_FFD* p_ffd, u32 start_clst, u32 size, u32* p_target_clst, u32* p_next_clst) {
-    PF_VOLUME* p_vol;
-    u32 last_cluster;
-    u32 chain_index;
-    u32 num_clusters;
-    u32 bytes_per_cluster;
-    u32 next_cluster;
-    u32 chk_clstlnk;
-    PF_CACHE_PAGE* p_page;
-    u32 i;
-    s32 err;
-
-    *p_target_clst = 0;
-    *p_next_clst = 0;
-    last_cluster = start_clst;
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    if (p_ffd->p_hint == NULL) {
-        return 10;
-    }
-    if (p_ffd->file_version == 0) {
-        return 10;
-    }
-    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
-        return 10;
-    }
-    p_vol = p_ffd->p_vol;
-    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
-        return 0x23;
-    }
-    if (p_vol == NULL) {
-        return 10;
-    }
-    if (*p_ffd->p_start_cluster < 2) {
-        return 0;
-    }
-    if (start_clst < 2) {
-        return 0;
-    }
-    if (size == 0) {
-        return 0;
-    }
-    if (size == 0xFFFFFFFF) {
-        if (p_ffd->last_cluster.num_last_cluster != 0) {
-            *p_target_clst = p_ffd->last_cluster.num_last_cluster;
-            *p_next_clst = lbl_804169B0[p_vol->bpb.fat_type].eoc2;
-            return 0;
-        }
-    }
-    bytes_per_cluster = p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
-    num_clusters = size / bytes_per_cluster;
-    if (size % bytes_per_cluster != 0) {
-        num_clusters++;
-    }
-    if (*p_ffd->p_start_cluster == start_clst) {
-        chain_index = 1;
-    } else {
-        chain_index = p_ffd->p_hint->chain_index + 1;
-    }
-    next_cluster = 0xFFFFFFFF;
-    chk_clstlnk = 1;
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_clst);
-    if (err != 0) {
-        return err;
-    }
-    for (i = 0; i < num_clusters; i++) {
-        err = VFiPFFAT_ReadClusterPage(p_ffd, start_clst, chain_index, &next_cluster, &chk_clstlnk, &p_page);
-        if (err != 0) {
-            return err;
-        }
-        last_cluster = start_clst;
-        if (next_cluster == lbl_804169B0[p_vol->bpb.fat_type].eoc2) {
-            p_ffd->last_cluster.num_last_cluster = start_clst;
-            p_ffd->last_cluster.max_chain_index = chain_index - 1;
-            break;
-        }
-        start_clst = next_cluster;
-        chain_index++;
-    }
-    p_ffd->p_hint->chain_index = chain_index - 1;
-    *p_target_clst = last_cluster;
-    *p_next_clst = next_cluster;
-    return 0;
-}
 
 static inline s32 vffat_refresh_fsinfo(PF_VOLUME* p_vol) {
     u16 flag;
@@ -2516,343 +351,6 @@ static inline s32 vffat_refresh_fsinfo(PF_VOLUME* p_vol) {
     return err;
 }
 
-s32 VFiPFFAT_CountFreeClusters(PF_VOLUME* p_vol, u32* p_num_free_clusters) {
-    s32 err;
-    u32 cluster;
-    u32 value;
-    PF_CACHE_PAGE* p_page;
-
-    if (p_vol == NULL) {
-        return 10;
-    }
-    if (p_vol->bpb.fat_type != FAT_12 && p_vol->bpb.fat_type != FAT_16 && p_vol->bpb.fat_type != FAT_32) {
-        return 0xF;
-    }
-    if ((p_vol->fsi_flag & 4) != 0 && p_vol->num_free_clusters != 0xFFFFFFFF) {
-        *p_num_free_clusters = p_vol->num_free_clusters;
-        return 0;
-    }
-    *p_num_free_clusters = 0xFFFFFFFF;
-    cluster = 2;
-    if ((p_vol->fsi_flag & 1) != 0 && p_vol->bpb.fat_type == FAT_32) {
-        err = VFiPFDRV_GetFSINFOInformation(p_vol);
-        if (err != 0) {
-            return err;
-        }
-        *p_num_free_clusters = p_vol->num_free_clusters;
-    }
-    if (*p_num_free_clusters == 0xFFFFFFFF) {
-        err = VFiPFFAT_ReadFATSector(p_vol, &p_page, 2);
-        if (err != 0) {
-            return err;
-        }
-        p_page->option = 0;
-        for (; cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2; cluster++) {
-            switch (p_vol->bpb.fat_type) {
-            case FAT_12:
-                err = VFiPFFAT12_ReadFATEntryPage(p_vol, (u16)cluster, &value, &p_page);
-                break;
-            case FAT_16:
-                err = VFiPFFAT16_ReadFATEntryPage(p_vol, cluster, &value, &p_page);
-                break;
-            case FAT_32:
-                err = VFiPFFAT32_ReadFATEntryPage(p_vol, cluster, &value, &p_page);
-                break;
-            default:
-                err = 0xF;
-                break;
-            }
-            if (err != 0) {
-                return err;
-            }
-            if (value == 0) {
-                (*p_num_free_clusters)++;
-            }
-        }
-        p_vol->num_free_clusters = *p_num_free_clusters;
-        if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2) != 0) {
-            if (vffat_refresh_fsinfo(p_vol) != 0) {
-                p_vol->num_free_clusters = 0xFFFFFFFF;
-                p_vol->fsi_flag &= ~4;
-            }
-        }
-    }
-    p_vol->fsi_flag |= 4;
-    return 0;
-}
-
-s32 VFiPFFAT_GetClusterAllocatedInChain(PF_FFD* p_ffd, u32 initial_cluster, u32 chain_index, u32 size, u32* p_num_clusters) {
-    PF_VOLUME* p_vol;
-    u32 next_cluster;
-    u32 cluster;
-    u32 chk_clstlnk;
-    s32 err;
-    PF_CACHE_PAGE* p_page;
-    u32 bytes;
-
-    cluster = initial_cluster;
-    p_vol = p_ffd->p_vol;
-    next_cluster = 0xFFFFFFFF;
-    chk_clstlnk = 1;
-    bytes = 0;
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, cluster);
-    if (err != 0) {
-        return err;
-    }
-    while (next_cluster != 0) {
-        bytes += p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
-        (*p_num_clusters)++;
-        if (bytes >= size) {
-            break;
-        }
-        err = VFiPFFAT_ReadClusterPage(p_ffd, cluster, chain_index, &next_cluster, &chk_clstlnk, &p_page);
-        if (err != 0) {
-            return err;
-        }
-        if (next_cluster == lbl_804169B0[p_vol->bpb.fat_type].eoc2) {
-            p_ffd->last_cluster.num_last_cluster = cluster;
-            p_ffd->last_cluster.max_chain_index = chain_index - 1;
-            break;
-        }
-        cluster = next_cluster;
-        chain_index++;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_CountAllocatedClusters(PF_FFD* p_ffd, u32 size, u32* p_num_alloc_clusters) {
-    PF_VOLUME* p_vol;
-    s32 err;
-    u32 cluster;
-    u32 chain_index;
-
-    *p_num_alloc_clusters = 0;
-    if (p_ffd == NULL) {
-        return 10;
-    }
-    if (p_ffd->p_hint == NULL) {
-        return 10;
-    }
-    if (p_ffd->file_version == 0) {
-        return 10;
-    }
-    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
-        return 10;
-    }
-    p_vol = p_ffd->p_vol;
-    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
-        return 0x23;
-    }
-    if (*p_ffd->p_start_cluster < 2) {
-        return 0;
-    }
-    if (p_ffd->last_cluster.num_last_cluster != 0) {
-        *p_num_alloc_clusters = p_ffd->last_cluster.max_chain_index + 1;
-        return 0;
-    }
-    if (p_ffd->p_hint->cluster != 0) {
-        if (size <= ((p_ffd->p_hint->chain_index + 1) << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster))) {
-            *p_num_alloc_clusters = p_ffd->p_hint->chain_index + 1;
-            return 0;
-        }
-        *p_num_alloc_clusters = p_ffd->p_hint->chain_index;
-        p_vol = p_ffd->p_vol;
-        size -= p_ffd->p_hint->chain_index << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster);
-        cluster = p_ffd->p_hint->cluster;
-        chain_index = p_ffd->p_hint->chain_index + 1;
-    } else {
-        cluster = *p_ffd->p_start_cluster;
-        chain_index = 1;
-    }
-    err = VFiPFFAT_GetClusterAllocatedInChain(p_ffd, cluster, chain_index, size, p_num_alloc_clusters);
-    if (err != 0) {
-        return err;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_GetClusterContinuousSectorInChain(PF_FFD* p_ffd, u32 initial_cluster, u32 chain_index, u32 size, u32* p_num_sector) {
-    PF_VOLUME* p_vol;
-    u32 next_cluster;
-    u32 chk_clstlnk;
-    PF_CACHE_PAGE* p_page;
-    s32 err;
-    u32 cluster;
-
-    cluster = initial_cluster;
-    p_vol = p_ffd->p_vol;
-    next_cluster = 0xFFFFFFFF;
-    chk_clstlnk = 1;
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, cluster);
-    if (err != 0) {
-        return err;
-    }
-    while (next_cluster != 0) {
-        err = VFiPFFAT_ReadClusterPage(p_ffd, cluster, chain_index, &next_cluster, &chk_clstlnk, &p_page);
-        if (err != 0) {
-            return err;
-        }
-        if (cluster + 1 != next_cluster) {
-            if (next_cluster == lbl_804169B0[p_vol->bpb.fat_type].eoc2) {
-                p_ffd->last_cluster.num_last_cluster = cluster;
-                p_ffd->last_cluster.max_chain_index = chain_index - 1;
-            }
-            break;
-        }
-        p_ffd->p_hint->chain_index++;
-        p_ffd->p_hint->cluster = next_cluster;
-        *p_num_sector += p_vol->bpb.sectors_per_cluster;
-        if ((*p_num_sector << p_vol->bpb.log2_bytes_per_sector) >= size) {
-            break;
-        }
-        cluster = next_cluster;
-        chain_index++;
-    }
-    return 0;
-}
-
-void VFiPFENT_storeLFNEntryFieldsToBuf(u8* buf, PF_DIR_ENT* p_ent, u8 ord, u8 sum, u32 is_last) {
-    u16* name;
-    u16* end;
-    u16* pos;
-
-    if (is_last) buf[0] = ord | 0x40;
-    else buf[0] = ord;
-    buf[11] = 15;
-    buf[13] = sum;
-    buf[12] = 0;
-    *(u16*)(buf + 26) = 0;
-    name = p_ent->long_name + (u32)(ord - 1) * 13;
-    if (is_last) {
-        end = name + 13;
-        for (pos = name; pos < end; pos++) {
-            if (*pos == 0) {
-                pos++;
-                break;
-            }
-        }
-        for (; pos < end; pos++) *pos = 0xFFFF;
-    }
-    VFipf_memcpy(buf + 1, name, 10);
-    VFipf_memcpy(buf + 14, name + 5, 12);
-    VFipf_memcpy(buf + 28, name + 11, 4);
-    fn_803A9958(buf + 1, 10);
-    fn_803A9958(buf + 14, 12);
-    fn_803A9958(buf + 28, 4);
-}
-
-s32 VFiPFENT_RecalcEntryIterator(PF_ENT_ITER* p_iter, u32 may_allocate) {
-    PF_CACHE_PAGE* page;
-    u32 num_success;
-    u32 old_sector;
-    u32 sector;
-    u32 i;
-    s32 err;
-
-    sector = p_iter->index >> p_iter->log2_entries_per_sector;
-    old_sector = p_iter->file_sector_index;
-    if (sector != old_sector) {
-        p_iter->file_sector_index = sector;
-        err = VFiPFFAT_GetSectorSpecified(&p_iter->ffd, sector, 0, &p_iter->sector);
-        if (err != 0) return err;
-        if (p_iter->sector == 0xFFFFFFFF && may_allocate) {
-            err = VFiPFFAT_GetSectorSpecified(&p_iter->ffd, sector, 1, &p_iter->sector);
-            if (err != 0) return err;
-            if (p_iter->sector != 0xFFFFFFFF && old_sector != 0xFFFFFFFF) {
-                err = VFiPFCACHE_AllocateDataPage(p_iter->p_vol, 0xFFFFFFFF, &page);
-                if (err != 0) return err;
-                VFipf_memset(page->p_buf, 0, p_iter->p_vol->bpb.bytes_per_sector);
-                for (i = 0; i < p_iter->p_vol->bpb.sectors_per_cluster; i++) {
-                    err = VFiPFSEC_WriteData(p_iter->p_vol, page->p_buf, p_iter->sector + i, 0, p_iter->p_vol->bpb.bytes_per_sector, &num_success, 0);
-                    if (err != 0) {
-                        VFiPFCACHE_FreeDataPage(p_iter->p_vol, page);
-                        return err;
-                    }
-                    if (num_success != p_iter->p_vol->bpb.bytes_per_sector) {
-                        VFiPFCACHE_FreeDataPage(p_iter->p_vol, page);
-                        return 17;
-                    }
-                }
-                VFiPFCACHE_FreeDataPage(p_iter->p_vol, page);
-            }
-        }
-    }
-    p_iter->offset = (p_iter->index & p_iter->offset_mask) << 5;
-    return 0;
-}
-
-s32 VFiPFENT_LoadLFNEntryFieldsFromBuf(PF_DIR_ENT* p_ent, const u8* buf) {
-    u32 last;
-    u16* name;
-    u8 ord = buf[0];
-    u8 sum = buf[13];
-    u16* end;
-
-    if ((ord & ~0x40) > 20) {
-        p_ent->ordinal = 0;
-        p_ent->check_sum = 0;
-        p_ent->num_entry_LFNs = 0;
-        return 33;
-    }
-    if (ord & 0x40) {
-        p_ent->num_entry_LFNs = 0;
-        ord &= ~0x40;
-        last = 1;
-    } else {
-        last = 0;
-        if (p_ent->num_entry_LFNs == 0) return 33;
-        if (ord != p_ent->ordinal - 1 || sum != p_ent->check_sum) {
-            p_ent->ordinal = 0;
-            p_ent->check_sum = 0;
-            p_ent->num_entry_LFNs = 0;
-            return 33;
-        }
-    }
-    p_ent->ordinal = ord;
-    p_ent->check_sum = sum;
-    name = p_ent->long_name + (u32)(ord - 1) * 13;
-    VFipf_memcpy(name, buf + 1, 10);
-    VFipf_memcpy(name + 5, buf + 14, 12);
-    VFipf_memcpy(name + 11, buf + 28, 4);
-    fn_803A9958((u8*)name, 10);
-    fn_803A9958((u8*)(name + 5), 12);
-    fn_803A9958((u8*)(name + 11), 4);
-    if (last) {
-        end = name + 13;
-        *end = 0;
-        for (; name < end; name++) {
-            if (*name == 0) {
-                name++;
-                break;
-            }
-        }
-        for (; name < end; name++) {
-            if (*name != 0xFFFF) {
-                p_ent->num_entry_LFNs = 0;
-                return 33;
-            }
-        }
-    }
-    p_ent->num_entry_LFNs++;
-    return 0;
-}
-
-s32 VFiPFFAT_GetSectorSpecified(PF_FFD* p_ffd, u32 file_sector_index, u32 may_allocate, u32* p_sector) {
-    PF_VOLUME* p_vol;
-    s32 err;
-    u32 num_sector;
-    if (p_ffd == NULL) return 10;
-    if (p_ffd->p_hint == NULL) return 10;
-    if (p_ffd->file_version == 0) return 10;
-    if (p_ffd->p_hint->file_version > p_ffd->file_version) return 10;
-    p_vol = p_ffd->p_vol;
-    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') return 0x23;
-    if (file_sector_index >= ((0xFFFFFFFF >> p_vol->bpb.log2_bytes_per_sector) + 1)) return 0x25;
-    err = VFiPFFAT_GetSector(p_ffd, file_sector_index, may_allocate ? 1 : 0, 0, p_sector, &num_sector);
-    if (err != 0) return err;
-    return 0;
-}
-
 static inline s32 vffat_allocate_cluster(PF_FFD* p_ffd, u32 chain_index, u32 num_cluster, u32* p_cluster, u32* p_num_cluster) {
     u32 locate_start;
     u32 locate_end;
@@ -2863,31 +361,6 @@ static inline s32 vffat_allocate_cluster(PF_FFD* p_ffd, u32 chain_index, u32 num
     if (err != 0) return err;
     *p_num_cluster = locate_end - locate_start + 1;
     if (locate_start >= 2 && locate_start < p_ffd->p_vol->bpb.num_clusters + 2) *p_cluster = locate_start;
-    return 0;
-}
-
-s32 VFiPFFAT_GetClusterAllocated(PF_FFD* p_ffd, u32 chain_index, u32 num_cluster, u32* p_cluster, u32* p_num_cluster) {
-    PF_FAT_HINT* p_hint;
-    PF_VOLUME* p_vol;
-    s32 err;
-    u32 fat_type;
-
-    p_vol = p_ffd->p_vol;
-    fat_type = p_vol->bpb.fat_type;
-    p_hint = p_ffd->p_hint;
-    if (*p_ffd->p_start_cluster == 1) {
-        if (fat_type <= 1) {
-            *p_cluster = 0xFFFFFFFF;
-            return 0;
-        }
-        *p_ffd->p_start_cluster = p_vol->bpb.root_dir_cluster;
-    }
-    err = vffat_allocate_cluster(p_ffd, chain_index, num_cluster, p_cluster, p_num_cluster);
-    if (err != 0) return err;
-    if (*p_cluster == 0xFFFFFFFF) return 0;
-    p_hint->file_version = p_ffd->file_version;
-    p_hint->chain_index = chain_index;
-    p_hint->cluster = *p_cluster;
     return 0;
 }
 
@@ -2903,46 +376,6 @@ static inline s32 vffat_specify_cluster(PF_FFD* p_ffd, u32 chain_index, u32 may_
     return 0;
 }
 
-s32 VFiPFFAT_GetClusterSpecified(PF_FFD* p_ffd, u32 chain_index, u32 may_allocate, u32* p_cluster) {
-    PF_FAT_HINT* p_hint;
-    PF_VOLUME* p_vol;
-    s32 err;
-    u32 found;
-    u32 fat_type;
-
-    p_vol = p_ffd->p_vol;
-    fat_type = p_vol->bpb.fat_type;
-    p_hint = p_ffd->p_hint;
-    if (*p_ffd->p_start_cluster == 0 && !may_allocate) {
-        *p_cluster = 0xFFFFFFFF;
-        return 0;
-    }
-    if (*p_ffd->p_start_cluster == 1) {
-        if (fat_type <= 1) {
-            *p_cluster = 0xFFFFFFFF;
-            return 0;
-        }
-        *p_ffd->p_start_cluster = p_vol->bpb.root_dir_cluster;
-    }
-    if (p_ffd->cluster_link.buffer != NULL && !may_allocate) {
-        err = VFiPFFAT_FindClusterLink(p_ffd, chain_index, p_cluster, &found);
-        if (err != 0) return err;
-        if (found == 1) {
-            p_hint->file_version = p_ffd->file_version;
-            p_hint->chain_index = chain_index;
-            p_hint->cluster = *p_cluster;
-            return 0;
-        }
-    }
-    err = vffat_specify_cluster(p_ffd, chain_index, may_allocate, p_cluster);
-    if (err != 0) return err;
-    if (*p_cluster == 0xFFFFFFFF) return 0;
-    p_hint->file_version = p_ffd->file_version;
-    p_hint->chain_index = chain_index;
-    p_hint->cluster = *p_cluster;
-    return 0;
-}
-
 static inline s32 vffat_root_sector(PF_VOLUME* p_vol, u32 index, u32* p_sector) {
     if (p_vol->bpb.fat_type != FAT_12 && p_vol->bpb.fat_type != FAT_16) return 12;
     if (index >= p_vol->bpb.num_root_dir_sectors) {
@@ -2950,41 +383,6 @@ static inline s32 vffat_root_sector(PF_VOLUME* p_vol, u32 index, u32* p_sector) 
         return 0;
     }
     *p_sector = p_vol->bpb.first_root_dir_sector + index;
-    return 0;
-}
-
-s32 VFiPFFAT_GetSector(PF_FFD* p_ffd, u32 file_sector_index, u32 mode, u32 size, u32* p_sector, u32* p_num_sector) {
-    u32 cluster;
-    u32 num_cluster = 0;
-    PF_VOLUME* p_vol;
-    u32 fat_type;
-    u32 num_sector;
-    u32 chain_index;
-    s32 err;
-
-    p_vol = p_ffd->p_vol;
-    fat_type = p_vol->bpb.fat_type;
-    if (*p_ffd->p_start_cluster == 1 && fat_type <= 1) {
-        err = vffat_root_sector(p_vol, file_sector_index, p_sector);
-        return err != 0 ? err : 0;
-    }
-    chain_index = file_sector_index >> p_vol->bpb.log2_sectors_per_cluster;
-    if (mode == 2) {
-        num_sector = (size >> p_vol->bpb.log2_bytes_per_sector) + ((size & (p_vol->bpb.bytes_per_sector - 1)) != 0);
-        err = VFiPFFAT_GetClusterAllocated(p_ffd, chain_index,
-            (num_sector >> p_vol->bpb.log2_sectors_per_cluster) + (((p_vol->bpb.sectors_per_cluster - 1) & num_sector) != 0), &cluster, &num_cluster);
-        if (err != 0) return err;
-        *p_num_sector = num_cluster << p_vol->bpb.log2_sectors_per_cluster;
-    } else {
-        err = VFiPFFAT_GetClusterSpecified(p_ffd, chain_index, mode, &cluster);
-        if (err != 0) return err;
-        *p_num_sector = 1 << p_vol->bpb.log2_sectors_per_cluster;
-    }
-    if (cluster == 0xFFFFFFFF) {
-        *p_sector = 0xFFFFFFFF;
-        return 0;
-    }
-    *p_sector = p_vol->bpb.first_data_sector + ((cluster - 2) << p_vol->bpb.log2_sectors_per_cluster) + (file_sector_index & (p_vol->bpb.sectors_per_cluster - 1));
     return 0;
 }
 
@@ -3012,232 +410,6 @@ static inline void vfdir_get_opened_dir(PF_DIR_ENT* p_ent, PF_DIR_ENT** pp_open_
             *pp_open_ent = &p_ent->p_vol->sdds[i].dir_entry;
         }
     }
-}
-
-s32 VFiPFDIR_p_fstat(PF_VOLUME* p_vol, PF_STR* p_path, void* p_stat) {
-    PF_DIR_ENT ent;
-    PF_ENT_ITER iter;
-    PF_DIR_ENT* p_open_ent;
-    VF_DIR_STAT* stat = p_stat;
-    s32 err;
-
-    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, p_path, 0);
-    if (err != 0) return err;
-    p_open_ent = NULL;
-    if ((ent.attr & 0x10) && p_vol->num_opened_directories != 0) {
-        vfdir_get_opened_dir(&ent, &p_open_ent);
-    } else if (!(ent.attr & 0x10) && !(ent.attr & 8) && p_vol->num_opened_files != 0) {
-        VFiPFFILE_GetOpenedFile(&ent, &p_open_ent);
-    }
-    if (p_open_ent == NULL) p_open_ent = &ent;
-    stat->file_size = p_open_ent->file_size;
-    stat->attr = p_open_ent->attr;
-    if (stat->attr == 0) stat->attr = 0x40;
-    stat->modify_time = p_open_ent->modify_time;
-    stat->modify_date = p_open_ent->modify_date;
-    stat->access_date = p_open_ent->access_date;
-    stat->create_time = p_open_ent->create_time;
-    stat->create_date = p_open_ent->create_date;
-    stat->create_time_ms = p_open_ent->create_time_ms;
-    return 0;
-}
-
-s32 VFiPFFAT_FindClusterLink(PF_FFD* p_ffd, u32 chain_index, u32* p_cluster, u32* is_found) {
-    u32 next_cluster = 0xFFFFFFFF;
-    PF_CACHE_PAGE* p_page;
-    u32 cluster;
-    u32 remaining;
-    u32 index;
-    s32 err;
-
-    *is_found = 0;
-    if (p_ffd->cluster_link.position == 0) return 0;
-    if (p_ffd->cluster_link.save_index >= chain_index) {
-        index = chain_index / (p_ffd->cluster_link.interval + 1);
-        remaining = chain_index % (p_ffd->cluster_link.interval + 1);
-        if (remaining == 0) {
-            *p_cluster = p_ffd->cluster_link.buffer[index];
-            *is_found = 1;
-        } else {
-            cluster = p_ffd->cluster_link.buffer[index];
-            err = VFiPFFAT_ReadFATSector(p_ffd->p_vol, &p_page, cluster);
-            if (err != 0) return err;
-            while (remaining != 0) {
-                switch (p_ffd->p_vol->bpb.fat_type) {
-                case FAT_12:
-                    err = VFiPFFAT12_ReadFATEntryPage(p_ffd->p_vol, (u16)cluster, &next_cluster, &p_page);
-                    break;
-                case FAT_16:
-                    err = VFiPFFAT16_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
-                    break;
-                case FAT_32:
-                    err = VFiPFFAT32_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
-                    break;
-                default:
-                    err = 15;
-                    break;
-                }
-                if (err != 0) return err;
-                cluster = next_cluster;
-                if (cluster == 0) return 13;
-                remaining--;
-            }
-            if (next_cluster == 0) return 13;
-            if (next_cluster == lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) return 0;
-            *p_cluster = next_cluster;
-            *is_found = 1;
-        }
-    } else {
-        return 0;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_FindClusterLinkPage(PF_FFD* p_ffd, u32 chain_index, u32* p_cluster, u32* is_found, PF_CACHE_PAGE* p_page) {
-    u32 next_cluster = 0xFFFFFFFF;
-    u32 remaining;
-    u32 cluster;
-    u32 index;
-    s32 err;
-
-    *is_found = 0;
-    if (p_ffd->cluster_link.position == 0) return 0;
-    if (p_ffd->cluster_link.save_index >= chain_index) {
-        index = chain_index / (p_ffd->cluster_link.interval + 1);
-        remaining = chain_index % (p_ffd->cluster_link.interval + 1);
-        if (remaining == 0) {
-            *p_cluster = p_ffd->cluster_link.buffer[index];
-            *is_found = 1;
-        } else {
-            cluster = p_ffd->cluster_link.buffer[index];
-            while (remaining != 0) {
-                switch (p_ffd->p_vol->bpb.fat_type) {
-                case FAT_12:
-                    err = VFiPFFAT12_ReadFATEntryPage(p_ffd->p_vol, (u16)cluster, &next_cluster, &p_page);
-                    break;
-                case FAT_16:
-                    err = VFiPFFAT16_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
-                    break;
-                case FAT_32:
-                    err = VFiPFFAT32_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
-                    break;
-                default:
-                    err = 15;
-                    break;
-                }
-                if (err != 0) return err;
-                cluster = next_cluster;
-                if (cluster == 0) return 13;
-                remaining--;
-            }
-            if (next_cluster == 0) return 13;
-            if (next_cluster == lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) return 0;
-            *p_cluster = next_cluster;
-            *is_found = 1;
-        }
-    } else {
-        return 0;
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_ReadClusterPage(PF_FFD* p_ffd, u32 cluster, u32 chain_index, u32* p_next_cluster, u32* p_use_clstlnk, PF_CACHE_PAGE** pp_page) {
-    s32 err;
-    u32 next_cluster;
-
-    *p_next_cluster = 0xFFFFFFFF;
-    if (p_ffd->cluster_link.buffer != NULL && *p_use_clstlnk == 1) {
-        err = VFiPFFAT_FindClusterLinkPage(p_ffd, chain_index, p_next_cluster, p_use_clstlnk, *pp_page);
-        if (err != 0) return err;
-    }
-    if (p_ffd->cluster_link.buffer == NULL || *p_use_clstlnk == 0) {
-        switch (p_ffd->p_vol->bpb.fat_type) {
-        case FAT_12:
-            err = VFiPFFAT12_ReadFATEntryPage(p_ffd->p_vol, (u16)cluster, p_next_cluster, pp_page);
-            break;
-        case FAT_16:
-            err = VFiPFFAT16_ReadFATEntryPage(p_ffd->p_vol, cluster, p_next_cluster, pp_page);
-            break;
-        case FAT_32:
-            err = VFiPFFAT32_ReadFATEntryPage(p_ffd->p_vol, cluster, p_next_cluster, pp_page);
-            break;
-        default:
-            err = 15;
-            break;
-        }
-        if (err != 0) return err;
-        next_cluster = *p_next_cluster;
-        if (next_cluster == 0) return 13;
-        if (next_cluster == 0xFFFFFFFF) return 6;
-        if (p_ffd->cluster_link.buffer != NULL && next_cluster != lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2 &&
-            p_ffd->cluster_link.max_count > p_ffd->cluster_link.position && p_ffd->cluster_link.max_count != 0) {
-            if (chain_index == p_ffd->cluster_link.position * (p_ffd->cluster_link.interval + 1)) {
-                p_ffd->cluster_link.interval_offset = 0;
-                p_ffd->cluster_link.buffer[p_ffd->cluster_link.position] = next_cluster;
-                p_ffd->cluster_link.position++;
-            } else {
-                p_ffd->cluster_link.interval_offset++;
-            }
-            p_ffd->cluster_link.save_index = chain_index;
-        }
-    }
-    return 0;
-}
-
-s32 VFiPFFAT_WriteCluster(PF_FFD* p_ffd, u32 cluster, u32 chain_index, u32 next_cluster, u32 use_clstlnk) {
-    u32 index;
-    u32 interval;
-    u32 found_cluster;
-    u32* buffer;
-    s32 err;
-
-    switch (p_ffd->p_vol->bpb.fat_type) {
-    case FAT_12:
-        if (next_cluster > 0xFFF) err = 16;
-        else err = VFiPFFAT12_WriteFATEntry(p_ffd->p_vol, (u16)cluster, (u16)next_cluster);
-        break;
-    case FAT_16:
-        if (next_cluster > 0xFFFF) err = 16;
-        else err = VFiPFFAT16_WriteFATEntry(p_ffd->p_vol, cluster, next_cluster);
-        break;
-    case FAT_32:
-        if (next_cluster > 0xFFFFFFF) err = 16;
-        else err = VFiPFFAT32_WriteFATEntry(p_ffd->p_vol, cluster, next_cluster);
-        break;
-    default:
-        err = 15;
-        break;
-    }
-    if (err != 0) return err;
-    buffer = p_ffd->cluster_link.buffer;
-    if (buffer != NULL && use_clstlnk == 1) {
-        if (next_cluster == 0) {
-            interval = p_ffd->cluster_link.interval + 1;
-            index = chain_index / interval;
-            if (p_ffd->cluster_link.max_count >= index) {
-                if (chain_index % interval == 0) buffer[index] = 0;
-                if (p_ffd->cluster_link.save_index >= chain_index) {
-                    p_ffd->cluster_link.save_index = chain_index - 1;
-                    p_ffd->cluster_link.position = (chain_index - 1) / (p_ffd->cluster_link.interval + 1);
-                    p_ffd->cluster_link.interval_offset = (chain_index - 1) % (p_ffd->cluster_link.interval + 1);
-                }
-            }
-        } else if (cluster != lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) {
-            err = VFiPFFAT_FindClusterLink(p_ffd, chain_index, &found_cluster, &use_clstlnk);
-            if (err != 0) return err;
-            if (!use_clstlnk && p_ffd->cluster_link.max_count > p_ffd->cluster_link.position && p_ffd->cluster_link.max_count != 0) {
-                if (chain_index == p_ffd->cluster_link.position * (p_ffd->cluster_link.interval + 1)) {
-                    p_ffd->cluster_link.interval_offset = 0;
-                    p_ffd->cluster_link.buffer[p_ffd->cluster_link.position] = cluster;
-                    p_ffd->cluster_link.position++;
-                } else {
-                    p_ffd->cluster_link.interval_offset++;
-                }
-                p_ffd->cluster_link.save_index = chain_index;
-            }
-        }
-    }
-    return 0;
 }
 
 static inline s32 pfvol_mount_if_needed(PF_VOLUME* p_vol) {
@@ -3274,436 +446,12 @@ static inline s32 pfvol_check_media(PF_VOLUME* p_vol) {
     return 0;
 }
 
-s32 VFiPFVOL_CheckForRead(PF_VOLUME* p_vol) {
-    s32 err;
-    if (p_vol == NULL) return 10;
-    err = pfvol_check_media(p_vol);
-    if (err != 0) return err;
-    return (p_vol->flags & 2) ? 0 : 9;
-}
-
-s32 VFiPFVOL_CheckForWrite(PF_VOLUME* p_vol) {
-    s32 err;
-    if (p_vol == NULL) return 10;
-    err = pfvol_check_media(p_vol);
-    if (err != 0) return err;
-    if (!(p_vol->flags & 2)) return 9;
-    return VFiPFDRV_IsWProtected(p_vol) ? 11 : 0;
-}
-
 // HYPOTHESIS: slot zero is the fallback context; this build has no additional slots.
 static inline u32 pfvol_context_active(s32 context_id) {
     u32 i;
     for (i = 1; i < 1; i++) {
         if ((lbl_8053B248.context[i].stat &= 1) && context_id == lbl_8053B248.context[i].context_id) return 1;
     }
-    return 0;
-}
-
-void VFiPFVOL_SetCurrentVolume(PF_VOLUME* p_vol) {
-    s32 context_id;
-    u32 i;
-    VFiPFSYS_GetCurrentContextID(&context_id);
-    for (i = 1; i < 1; i++) {
-        if ((lbl_8053B248.current_vol[i].stat & 1) && context_id == lbl_8053B248.current_vol[i].context_id) {
-            lbl_8053B248.current_vol[i].p_vol = p_vol;
-            break;
-        }
-    }
-    if (i == 1 && pfvol_context_active(context_id)) {
-        for (i = 1; i < 1; i++) {
-            if (!(lbl_8053B248.current_vol[i].stat & 1)) {
-                lbl_8053B248.current_vol[i].stat |= 1;
-                lbl_8053B248.current_vol[i].context_id = context_id;
-                lbl_8053B248.current_vol[i].p_vol = p_vol;
-                break;
-            }
-        }
-    }
-    lbl_8053B248.current_vol[0].p_vol = p_vol;
-}
-
-PF_VOLUME* VFiPFVOL_GetCurrentVolume(void) {
-    PF_VOLUME* p_vol = NULL;
-    s32 context_id;
-    u32 i;
-    VFiPFSYS_GetCurrentContextID(&context_id);
-    for (i = 1; i < 1; i++) {
-        if ((lbl_8053B248.current_vol[i].stat & 1) && context_id == lbl_8053B248.current_vol[i].context_id) {
-            p_vol = lbl_8053B248.current_vol[i].p_vol;
-            break;
-        }
-    }
-    if (i == 1) {
-        if (pfvol_context_active(context_id)) {
-            for (i = 1; i < 1; i++) {
-                if (!(lbl_8053B248.current_vol[i].stat & 1)) {
-                    lbl_8053B248.current_vol[i].stat |= 1;
-                    lbl_8053B248.current_vol[i].context_id = context_id;
-                    p_vol = lbl_8053B248.current_vol[i].p_vol;
-                    break;
-                }
-            }
-        } else p_vol = lbl_8053B248.current_vol[0].p_vol;
-    }
-    return p_vol;
-}
-
-s32 VFiPFVOL_GetCurrentDir(PF_VOLUME* p_vol, PF_DIR_ENT* p_current_dir) {
-    s32 context_id;
-    u32 i;
-    if (p_vol == NULL) return 10;
-    if (!(p_vol->flags & 2)) return 9;
-    VFiPFSYS_GetCurrentContextID(&context_id);
-    for (i = 1; i < 1; i++) {
-        if ((p_vol->current_dir[i].stat & 1) && context_id == p_vol->current_dir[i].context_id) {
-            *p_current_dir = p_vol->current_dir[i].directory;
-            break;
-        }
-    }
-    if (i == 1) {
-        if (pfvol_context_active(context_id)) {
-            for (i = 1; i < 1; i++) {
-                if (!(p_vol->current_dir[i].stat & 1)) {
-                    p_vol->current_dir[i].stat |= 1;
-                    p_vol->current_dir[i].context_id = context_id;
-                    *p_current_dir = p_vol->current_dir[i].directory;
-                    break;
-                }
-            }
-        } else *p_current_dir = p_vol->current_dir[0].directory;
-    }
-    return 0;
-}
-
-s32 fn_803C1054(PF_VOLUME* p_vol, PF_DIR_ENT* p_current_dir) {
-    s32 context_id;
-    u32 i;
-    if (p_vol == NULL) return 10;
-    if (!(p_vol->flags & 2)) return 9;
-    VFiPFSYS_GetCurrentContextID(&context_id);
-    for (i = 1; i < 1; i++) {
-        if ((p_vol->current_dir[i].stat & 1) && context_id == p_vol->current_dir[i].context_id) {
-            p_vol->current_dir[i].directory = *p_current_dir;
-            break;
-        }
-    }
-    if (i == 1 && pfvol_context_active(context_id)) {
-        for (i = 1; i < 1; i++) {
-            if (!(p_vol->current_dir[i].stat & 1)) {
-                p_vol->current_dir[i].stat |= 1;
-                p_vol->current_dir[i].context_id = context_id;
-                p_vol->current_dir[i].directory = *p_current_dir;
-                break;
-            }
-        }
-    }
-    p_vol->current_dir[0].directory = *p_current_dir;
-    return 0;
-}
-
-s32 fn_803C093C(PF_VOLUME* p_vol, const u8* param) {
-    s32 err;
-    u32 mounted = 0;
-    u32 cache_mode = 0;
-    u16 fsi_flag = 0;
-    u32 num_free;
-
-    if (p_vol == NULL) return 10;
-    if (VFiPFDRV_IsWProtected(p_vol)) return 11;
-    err = VFiPFDRV_format(p_vol, param);
-    if (err != 0) return err;
-    if (p_vol->flags & 2) {
-        cache_mode = p_vol->cache.mode;
-        fsi_flag = p_vol->fsi_flag;
-        mounted = 1;
-        VFiPFCACHE_FreeAllCaches(p_vol);
-        err = VFiPFVOL_p_unmount(p_vol, 0);
-        if (err != 0) return err;
-    }
-    err = pfvol_mount_if_needed(p_vol);
-    if (err != 0) return err;
-    if (mounted == 1) {
-        p_vol->cache.mode = cache_mode;
-        p_vol->fsi_flag = fsi_flag;
-    }
-    if (p_vol->flags & 0x20) {
-        if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
-            p_vol->fsi_flag |= 4;
-            fn_803B80F0(p_vol);
-        } else {
-            p_vol->fsi_flag &= ~4;
-            if (p_vol->bpb.fat_type != FAT_32) p_vol->fsi_flag &= ~3;
-            err = VFiPFFAT_CountFreeClusters(p_vol, &num_free);
-            if (err != 0) return err;
-        }
-        return 0;
-    }
-    err = VFiPFFAT_InitFATRegion(p_vol);
-    if (err != 0) return err;
-    err = VFiPFENT_MakeRootDir(p_vol);
-    if (err != 0) return err;
-    if (p_vol->bpb.fat_type != FAT_32) p_vol->fsi_flag &= ~3;
-    if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
-        err = fn_803B80F0(p_vol);
-        if (err != 0) return err;
-    }
-    return 0;
-}
-
-s32 VFiPFENT_AdjustSFN(PF_DIR_ENT* p_ent, s8* p_short_name) {
-    u32 tail;
-    s32 err;
-    u32 index = 1;
-    while (p_short_name[index] != '~' && p_short_name[index] && index < 7) index++;
-    if (index < 7 && p_short_name[index] == '~') {
-        index++;
-        while (p_short_name[index] >= '0' && p_short_name[index] <= '9') index++;
-        if (p_short_name[index] == '.' || p_short_name[index] == 0) {
-            err = VFiPFENT_findEmptyTailSFN(p_ent, p_short_name, &tail);
-            if (err) return err;
-            if (tail != 1) VFiPFPATH_parseShortNameNumeric(p_short_name, tail);
-        }
-    }
-    return 0;
-}
-
-s32 VFiPFFAT16_ReadFATEntry(PF_VOLUME* p_vol, u32 cluster, u32* p_value) {
-    u32 offset;
-    u32 sector;
-    u16 pos;
-    u16 buf;
-    u16 flags;
-    s32 err;
-    u32 fat_index;
-    int action;
-
-    if (p_vol == NULL) { *p_value = -1; return 10; }
-    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) {
-        *p_value = -1;
-        return 14;
-    }
-    offset = cluster * 2;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    pos = offset & (p_vol->bpb.bytes_per_sector - 1);
-    fat_index = 1;
-    flags = p_vol->bpb.ext_flags;
-
-    if (flags & 0x80) {
-        fat_index = flags & 7;
-    }
-    do {
-        err = VFiPFSEC_ReadFAT(p_vol, (u8*)&buf, sector, pos, 2);
-        if (err == 0x1000 && p_vol->p_callback != NULL) {
-            action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-            if (action == 0) {
-                continue;
-            }
-            if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
-                fat_index++;
-                sector += p_vol->bpb.sectors_per_FAT;
-                continue;
-            }
-        }
-        if (err != 0) {
-            *p_value = -1;
-            return err;
-        }
-    } while (err != 0);
-    *p_value = ((buf >> 8) & 0xFF) | ((buf << 8) & 0xFF00);
-    return 0;
-}
-
-s32 VFiPFFAT32_ReadFATEntry(PF_VOLUME* p_vol, u32 cluster, u32* p_value) {
-    u32 offset;
-    u32 sector;
-    u16 pos;
-    u32 buf;
-    s32 err;
-    u32 fat_index;
-    int action;
-
-    if (p_vol == NULL) { *p_value = -1; return 10; }
-    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) {
-        *p_value = -1;
-        return 14;
-    }
-    offset = cluster * 4;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    pos = offset & (p_vol->bpb.bytes_per_sector - 1);
-    fat_index = 1;
-
-    if (p_vol->bpb.ext_flags & 0x80) {
-        fat_index = p_vol->bpb.ext_flags & 7;
-    }
-    do {
-        err = VFiPFSEC_ReadFAT(p_vol, (u8*)&buf, sector, pos, 4);
-        if (err == 0x1000 && p_vol->p_callback != NULL) {
-            action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-            if (action == 0) {
-                continue;
-            }
-            if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
-                fat_index++;
-                sector += p_vol->bpb.sectors_per_FAT;
-                continue;
-            }
-        }
-        if (err != 0) {
-            *p_value = -1;
-            return err;
-        }
-    } while (err != 0);
-    *p_value = ((buf >> 24) | ((buf >> 8) & 0xFF00) | ((buf & 0xFF00) << 8) | (buf << 24)) & 0x0FFFFFFF;
-    return 0;
-}
-
-s32 VFiPFFAT16_ReadFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32* p_value, PF_CACHE_PAGE** pp_page) {
-    s32 err = 0;
-    u32 offset;
-    u32 sector;
-    u32 fat_index;
-    s32 action;
-    u16 buf;
-    if (p_vol == NULL) return 10;
-    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
-    offset = cluster * 2;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    fat_index = 1;
-    if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
-    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
-        if ((*pp_page)->option == 1) {
-            err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-            if (err) return err;
-        }
-        do {
-            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
-            if (err == 0x1000 && p_vol->p_callback != NULL) {
-                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-                if (action == 0) continue;
-                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
-                    fat_index++;
-                    sector += p_vol->bpb.sectors_per_FAT;
-                    continue;
-                }
-            }
-            if (err) return err;
-        } while (err);
-    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-    }
-    offset &= p_vol->bpb.bytes_per_sector - 1;
-    buf = *(u16*)((*pp_page)->p_buf + offset);
-    *p_value = ((buf >> 8) & 0xFF) | ((buf << 8) & 0xFF00);
-    return err;
-}
-
-s32 VFiPFFAT32_ReadFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32* p_value, PF_CACHE_PAGE** pp_page) {
-    s32 err = 0;
-    u32 offset;
-    u32 sector;
-    u32 fat_index;
-    s32 action;
-    u32 buf;
-    if (p_vol == NULL) return 10;
-    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
-    offset = cluster * 4;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    fat_index = 1;
-    if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
-    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
-        if ((*pp_page)->option == 1) {
-            err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-            if (err) return err;
-        }
-        do {
-            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
-            if (err == 0x1000 && p_vol->p_callback != NULL) {
-                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-                if (action == 0) continue;
-                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
-                    fat_index++;
-                    sector += p_vol->bpb.sectors_per_FAT;
-                    continue;
-                }
-            }
-            if (err) return err;
-        } while (err);
-    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-    }
-    offset &= p_vol->bpb.bytes_per_sector - 1;
-    buf = *(u32*)((*pp_page)->p_buf + offset);
-    *p_value = ((buf >> 24) | ((buf >> 8) & 0xFF00) | ((buf & 0xFF00) << 8) | (buf << 24)) & 0x0FFFFFFF;
-    return err;
-}
-
-s32 VFiPFFAT32_WriteFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32 value, PF_CACHE_PAGE** pp_page) {
-    u32 offset;
-    s32 err = 0;
-    u32 sector;
-    u32 pos;
-    u32 fat_index;
-    s32 action;
-    u32 buf;
-    if (p_vol == NULL) return 10;
-    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
-    offset = cluster * 4;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
-    pos = (u16)(offset & (p_vol->bpb.bytes_per_sector - 1));
-    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
-        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-        if (err) return err;
-        fat_index = 1;
-        if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
-        do {
-            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
-            if (err == 0x1000 && p_vol->p_callback != NULL) {
-                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-                if (action == 0) continue;
-                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
-                    fat_index++;
-                    sector += p_vol->bpb.sectors_per_FAT;
-                    continue;
-                }
-            }
-            if (err) return err;
-        } while (err);
-    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-    }
-    buf = *(u32*)((*pp_page)->p_buf + pos);
-    buf = ((buf << 24) | ((buf << 8) & 0xFF0000)) | ((buf >> 24) | ((buf >> 8) & 0xFF00));
-    buf = (value & 0x0FFFFFFF) | (buf & 0xF0000000);
-    *(u32*)((*pp_page)->p_buf + pos) = ((buf << 24) | ((buf << 8) & 0xFF0000)) | ((buf >> 24) | ((buf >> 8) & 0xFF00));
-    VFiPFCACHE_UpdateModifiedSector(*pp_page);
-    return err;
-}
-
-s32 VFiPFENT_RemoveEntry(PF_DIR_ENT* p_ent, PF_ENT_ITER* p_iter) {
-    u8 deleted[1] = { 0xE5 };
-    u32 written;
-    s32 err;
-    u32 i;
-    PF_VOLUME* p_vol;
-    p_vol = p_ent->p_vol;
-    if (p_vol == NULL) return 10;
-    if (p_ent == NULL) return 10;
-    if (p_iter == NULL) return 10;
-    if (p_ent->num_entry_LFNs && !(p_ent->small_letter_flag & 0x18)) {
-        for (i = 1; i <= p_ent->num_entry_LFNs; i++) {
-            err = VFiPFENT_ITER_Retreat(p_iter, 0);
-            if (err) return err;
-            err = VFiPFSEC_WriteData(p_vol, deleted, p_iter->sector, p_iter->offset, 1, &written, 0);
-            if (err) return err;
-            if (written != 1) return 17;
-        }
-    }
-    err = VFiPFSEC_WriteData(p_vol, deleted, p_ent->entry_sector, p_ent->entry_offset, 1, &written, 0);
-    if (err) return err;
-    if (written != 1) return 17;
-    err = VFiPFCACHE_FlushDataCacheSpecific(p_vol, NULL);
-    if (err) return err;
     return 0;
 }
 
@@ -3726,155 +474,6 @@ static inline s32 pfvol_init_root_dir(PF_VOLUME* p_vol) {
         }
     }
     return 0;
-}
-
-s32 VFiPFVOL_DoMountVolume(PF_VOLUME* p_vol) {
-    s32 err;
-    err = VFiPFDRV_mount(p_vol);
-    if (err) return err;
-    if (!p_vol->bpb.bytes_per_sector || (p_vol->bpb.bytes_per_sector & 511)) return 15;
-    err = VFiPFCACHE_InitCaches(p_vol);
-    if (err) return err;
-    p_vol->flags |= 2;
-    err = pfvol_init_root_dir(p_vol);
-    if (!err && (p_vol->flags & 0x10)) {
-        err = VFiPFDRV_format(p_vol, p_vol->format_param);
-        if (!err && !(p_vol->flags & 0x20)) {
-            err = VFiPFFAT_InitFATRegion(p_vol);
-            if (!err) err = VFiPFENT_MakeRootDir(p_vol);
-        }
-    }
-    if (err) p_vol->flags &= ~2;
-    return err;
-}
-
-#pragma push
-#pragma opt_propagation off
-s32 fn_803B1E20(PF_STR* p_path) {
-    PF_FILE* p_file;
-    s32 err;
-    PF_VOLUME* p_vol;
-    const s8* root;
-    if (p_path == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    // MATCH-ONLY: the NULL is set in the argument list; the value stays in one register up to the signature store.
-    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE30, 1, (s32)(p_file = NULL), 1) == 0) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 9;
-        return 9;
-    }
-    err = VFiPFVOL_CheckForWrite(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    p_vol->cache.signature = p_file;
-    err = fn_803B0920(p_vol, p_path, 0, 0);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-    } else {
-        err = VFiPFCACHE_FlushFATCache(p_vol);
-        if (err != 0) {
-            lbl_8053B248.last_error = err;
-            p_vol->last_error = err;
-        } else {
-            err = VFiPFCACHE_FlushDataCacheSpecific(p_vol, NULL);
-            if (err != 0) {
-                lbl_8053B248.last_error = err;
-                p_vol->last_error = err;
-            }
-        }
-    }
-    p_vol->cache.signature = NULL;
-    return err;
-}
-#pragma pop
-
-void VFiPFPATH_getLongNameformShortName(s8* short_name, s8* long_name, u8 flag) {
-    s32 i;
-    s32 end;
-    for (i = 0; i < 8; i++) {
-        if (!short_name[i] || short_name[i] == '.') break;
-        if ((flag & 8) && short_name[i] >= 'A' && short_name[i] <= 'Z')
-            long_name[i] = short_name[i] + 32;
-        else long_name[i] = short_name[i];
-    }
-    if (short_name[i] == '.') long_name[i++] = '.';
-    end = i + 3;
-    for (; i < end; i++) {
-        if (!short_name[i]) break;
-        if ((flag & 16) && short_name[i] >= 'A' && short_name[i] <= 'Z')
-            long_name[i] = short_name[i] + 32;
-        else long_name[i] = short_name[i];
-    }
-    long_name[i] = 0;
-}
-
-s32 VFiPFENT_updateEntry(PF_DIR_ENT* p_ent, u32 is_archive) {
-    u8 buf[32];
-    u32 written;
-    PF_VOLUME* p_vol;
-    s32 err;
-    if (p_ent == NULL) return 10;
-    p_vol = p_ent->p_vol;
-    if (p_vol == NULL) return 10;
-    if (p_ent->entry_sector < p_vol->bpb.first_data_sector - p_vol->bpb.num_root_dir_sectors) return 28;
-    if (p_ent->entry_sector >= p_vol->bpb.total_sectors) return 16;
-    if (p_ent->start_cluster == 1) return 14;
-    if (is_archive == 1) p_ent->attr |= 32;
-    VFiPFPATH_putShortName(buf, p_ent->short_name, p_ent->attr);
-    if (buf[0] == 0xE5) buf[0] = 5;
-    pfent_store_numeric(buf, p_ent);
-    err = VFiPFSEC_WriteData(p_vol, buf, p_ent->entry_sector, p_ent->entry_offset, 32, &written, 0);
-    if (err) return err;
-    return written != 32 ? 17 : 0;
-}
-
-s32 VFiPFFAT16_WriteFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32 value, PF_CACHE_PAGE** pp_page) {
-    s32 err = 0;
-    u32 sector;
-    u32 pos;
-    u32 fat_index;
-    s32 action;
-    u32 offset;
-    if (p_vol == NULL) return 10;
-    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
-    offset = cluster * 2;
-    sector = (u16)(p_vol->bpb.active_FAT_sector + (cluster * 2 >> p_vol->bpb.log2_bytes_per_sector));
-    pos = (u16)(offset & (p_vol->bpb.bytes_per_sector - 1));
-    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
-        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-        if (err) return err;
-        fat_index = 1;
-        if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
-        do {
-            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
-            if (err == 0x1000 && p_vol->p_callback != NULL) {
-                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-                if (action == 0) continue;
-                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
-                    fat_index++;
-                    sector += p_vol->bpb.sectors_per_FAT;
-                    continue;
-                }
-            }
-            if (err) return err;
-        } while (err);
-    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-    }
-    (*pp_page)->p_buf[pos] = value;
-    (*pp_page)->p_buf[pos + 1] = value >> 8;
-    VFiPFCACHE_UpdateModifiedSector(*pp_page);
-    return err;
 }
 
 static inline void VFiPFFILE_Cursor_Recalc(struct PF_FILE* p_file) {
@@ -3909,610 +508,6 @@ static inline void pffile_move_cursor(struct PF_FILE* p_file, u32 pos) {
 
     p_file->cursor.position = pos;
     VFiPFFILE_Cursor_Recalc(p_file);
-}
-
-void VFiPFFILE_Cursor_MoveToClusterEnd(PF_FILE* p_file, u32 size) {
-    PF_VOLUME* p_vol;
-    u32 num_alloc_clusters;
-    p_vol = p_file == NULL ? NULL : p_file->p_sfd->dir_entry.p_vol;
-    VFiPFFAT_CountAllocatedClusters(&p_file->p_sfd->ffd, size, &num_alloc_clusters);
-    if (num_alloc_clusters > (0xFFFFFFFF >> (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster)))
-        pffile_move_cursor(p_file, 0xFFFFFFFF);
-    else pffile_move_cursor(p_file, num_alloc_clusters << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster));
-}
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-s32 VFiPFPATH_getShortName(s8* short_name, const u8* pDirEntry, u8 attr) {
-    s32 i;
-    s32 nLen;
-
-    i = 0;
-    nLen = -1;
-    for (i = 0; i < 8; i++) {
-        short_name[i] = pDirEntry[i];
-        if ((s32)short_name[i] != ' ') {
-            nLen = i;
-        }
-    }
-
-    short_name += (nLen += 1);
-    if (nLen == 0) {
-        return 10;
-    }
-
-    nLen = 7;
-    for (i = 8; i < 11; i++) {
-        if (pDirEntry[i] != ' ') {
-            nLen = i;
-        }
-    }
-
-    if (nLen > 7) {
-        if ((attr & 8) == 0) {
-            *short_name++ = '.';
-        }
-        for (i = 8; i <= nLen; i++) {
-            *short_name++ = pDirEntry[i];
-        }
-    }
-    *short_name = '\0';
-    return 0;
-}
-
-s32 VFiPFFAT12_WriteFATEntry(struct PF_VOLUME* p_vol, u16 cluster, u16 value) {
-    s32 err;
-    u16 fat_offset;
-    u16 fat_sector;
-    u16 offset_in_sector;
-    u16 fat_sector2;
-    u16 offset_in_sector2;
-    u16 word;
-    u8 buf[2];
-
-    if (!p_vol) {
-        return 10;
-    }
-    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
-        return 14;
-    }
-
-    fat_offset = (u16)(cluster + (cluster >> 1));
-    fat_sector = (u16)(p_vol->bpb.active_FAT_sector + (fat_offset >> p_vol->bpb.log2_bytes_per_sector));
-    offset_in_sector = (u16)(fat_offset & (p_vol->bpb.bytes_per_sector - 1));
-
-    if ((cluster & 1) != 0) {
-        err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector, offset_in_sector, 1);
-        if (err != 0) {
-            return err;
-        }
-        word = (u16)((value << 4) + (buf[0] & 0xF));
-    } else {
-        fat_sector2 = (u16)(p_vol->bpb.active_FAT_sector + ((fat_offset + 1) >> p_vol->bpb.log2_bytes_per_sector));
-        offset_in_sector2 = (u16)((fat_offset + 1) & (p_vol->bpb.bytes_per_sector - 1));
-
-        err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector2, offset_in_sector2, 1);
-        if (err != 0) {
-            return err;
-        }
-        word = (u16)(((buf[0] << 8) & 0xF000) + (value & 0xFFF));
-    }
-
-    *(u16*)buf = (((word) >> 8) & 0xFF) | (((word) << 8) & 0xFF00);
-
-    if (offset_in_sector < p_vol->bpb.bytes_per_sector - 1) {
-        err = VFiPFSEC_WriteFAT(p_vol, buf, fat_sector, offset_in_sector, 2);
-    } else {
-        err = VFiPFSEC_WriteFAT(p_vol, buf, fat_sector, offset_in_sector, 1);
-        if (err == 0) {
-            err = VFiPFSEC_WriteFAT(p_vol, &buf[1], fat_sector + 1, 0, 1);
-        }
-    }
-
-    return err;
-}
-
-struct PF_SFD* VFiPFFILE_GetSFD(struct PF_VOLUME* p_vol, struct PF_DIR_ENT* p_ent) {
-    u32 i;
-    u32 sfd_num;
-    struct PF_SFD* p_first_free_SFD;
-
-    sfd_num = 0;
-    p_first_free_SFD = NULL;
-    for (i = 0; i < 5; ++i) {
-        if ((p_vol->sfds[i].stat & 1) == 0 || (p_vol->sfds[i].stat & 1) != 0 && ((p_vol->sfds[i].stat == 0) & 2) != 0) {
-            if (!p_first_free_SFD) {
-                p_first_free_SFD = &p_vol->sfds[i];
-                sfd_num = i;
-            }
-        } else {
-            if (p_ent->p_vol == p_vol->sfds[i].dir_entry.p_vol && p_ent->entry_sector == p_vol->sfds[i].dir_entry.entry_sector && p_ent->entry_offset == p_vol->sfds[i].dir_entry.entry_offset) {
-                ++p_vol->sfds[i].num_handlers;
-                return &p_vol->sfds[i];
-            }
-        }
-    }
-    if (!p_first_free_SFD) {
-        return NULL;
-    }
-
-    p_first_free_SFD->stat = 3;
-    p_first_free_SFD->num_handlers = 1;
-    p_first_free_SFD->dir_entry = *p_ent;
-    p_first_free_SFD->lock.mode = 0;
-    p_first_free_SFD->lock.count = 0;
-    p_first_free_SFD->lock.wcount = 0;
-    p_first_free_SFD->lock.owner = NULL;
-    p_first_free_SFD->lock.resource = 0;
-    VFiPFFAT_InitFFD(&p_first_free_SFD->ffd, NULL, p_ent->p_vol, &p_first_free_SFD->dir_entry.start_cluster);
-
-    if ((p_vol->cluster_link.flag & 1) != 0) {
-        p_first_free_SFD->ffd.cluster_link.buffer = &p_vol->cluster_link.buffer[sfd_num * p_vol->cluster_link.link_max];
-        VFipf_memset(p_first_free_SFD->ffd.cluster_link.buffer, 0, 4 * p_vol->cluster_link.link_max);
-        p_first_free_SFD->ffd.cluster_link.max_count = p_vol->cluster_link.link_max;
-        p_first_free_SFD->ffd.cluster_link.interval = p_vol->cluster_link.interval;
-        p_first_free_SFD->ffd.cluster_link.interval_offset = 0;
-        p_first_free_SFD->ffd.cluster_link.position = 0;
-        p_first_free_SFD->ffd.cluster_link.save_index = 0;
-        if (p_ent->file_size) {
-            if (p_first_free_SFD->ffd.cluster_link.max_count) {
-                *p_first_free_SFD->ffd.cluster_link.buffer = p_ent->start_cluster;
-                ++p_first_free_SFD->ffd.cluster_link.position;
-            }
-        }
-    }
-
-    return p_first_free_SFD;
-}
-
-s32 VFiPFFILE_Cursor_ReadBodySectors(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
-    s32 err;
-    u32 num_sector;
-    u32 max_readable_size;  // Present in DWARF but unused here.
-    u32 success_size;
-
-    *p_size_read = 0;
-    num_sector = 0;
-
-    err = VFiPFFAT_GetContinuousSector(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, size, &p_file->cursor.sector, &num_sector);
-    if (err) {
-        return err;
-    }
-
-    if (p_file->cursor.sector == -1) {
-        {
-            PF_VOLUME* p_set_vol;
-            u32 pre_sec_off;
-            u32 post_sec_off;
-            u32 pos = p_file->p_sfd->dir_entry.file_size;
-
-            if (p_file == 0) {
-                p_set_vol = 0;
-            } else {
-                p_set_vol = p_file->p_sfd->dir_entry.p_vol;
-            }
-            pre_sec_off = (p_file->cursor.position >> p_set_vol->bpb.log2_bytes_per_sector) + ((p_file->cursor.position & (p_set_vol->bpb.bytes_per_sector - 1)) ? 1 : 0);
-            post_sec_off = (pos >> p_set_vol->bpb.log2_bytes_per_sector) + ((pos & (p_set_vol->bpb.bytes_per_sector - 1)) ? 1 : 0);
-            if (pre_sec_off != post_sec_off) {
-                p_file->cursor.sector = -1;
-            }
-            p_file->cursor.position = pos;
-            {
-                PF_VOLUME* p_recalc_vol;
-                if (p_file == 0) {
-                    p_recalc_vol = 0;
-                } else {
-                    p_recalc_vol = p_file->p_sfd->dir_entry.p_vol;
-                }
-                p_file->cursor.file_sector_index = p_file->cursor.position >> p_recalc_vol->bpb.log2_bytes_per_sector;
-                p_file->cursor.offset_in_sector = p_file->cursor.position & (p_recalc_vol->bpb.bytes_per_sector - 1);
-            }
-        }
-        return 28;
-    }
-
-    if (size > (num_sector << p_vol->bpb.log2_bytes_per_sector)) {
-        size = num_sector << p_vol->bpb.log2_bytes_per_sector;
-    }
-
-    if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
-        size = p_file->p_sfd->dir_entry.file_size - p_file->cursor.position;
-        size = size - (size & (p_vol->bpb.bytes_per_sector - 1));
-        if (size < p_vol->bpb.bytes_per_sector) {
-            return 0;
-        }
-    }
-
-    err = VFiPFSEC_ReadData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
-    if (err && success_size == 0) {
-        return err;
-    }
-    *p_size_read = success_size;
-    VFiPFFILE_Cursor_AdvanceToRead(p_file, success_size, p_file->cursor.sector);
-
-    return 0;
-}
-
-s32 VFiPFFAT12_ReadFATEntry(struct PF_VOLUME* p_vol, u16 cluster, u32* p_value) {
-    s32 err;
-    u16 fat_offset;
-    u16 fat_sector;
-    u16 offset_in_sector;
-    u16 word;
-    u8 buf[2];
-    u32 current_fat;
-    s32 result;
-
-    if (!p_vol) {
-        *p_value = -1;
-        return 10;
-    }
-    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
-        *p_value = -1;
-        return 14;
-    }
-
-    fat_offset = (u16)(cluster + (cluster >> 1));
-    fat_sector = (u16)(p_vol->bpb.active_FAT_sector + (fat_offset >> p_vol->bpb.log2_bytes_per_sector));
-    offset_in_sector = (u16)(fat_offset & (p_vol->bpb.bytes_per_sector - 1));
-
-    if ((p_vol->bpb.ext_flags & 0x80) == 0) {
-        current_fat = 1;
-    } else {
-        current_fat = (u32)(p_vol->bpb.ext_flags & 7);
-    }
-
-    do {
-        if (offset_in_sector < p_vol->bpb.bytes_per_sector - 1) {
-            err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector, offset_in_sector, 2);
-        } else {
-            err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector, offset_in_sector, 1);
-            if (err == 0) {
-                err = VFiPFSEC_ReadFAT(p_vol, &buf[1], fat_sector + 1, 0, 1);
-            }
-        }
-
-        if (err == 0x1000 && p_vol->p_callback != 0) {
-            result = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-
-            if (result == 0) {
-                continue;
-            }
-
-            if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < (u32)p_vol->bpb.num_active_FATs) {
-                current_fat++;
-                fat_sector += (u16)p_vol->bpb.sectors_per_FAT;
-                continue;
-            }
-        }
-
-        if (err != 0) {
-            *p_value = -1;
-            return err;
-        }
-    } while (err != 0);
-
-    word = *(u16*)buf;
-    word = (((word) >> 8) & 0xFF) | (((word) << 8) & 0xFF00);
-    if ((cluster & 1) != 0) {
-        *p_value = word >> 4;
-    } else {
-        *p_value = word & 0xFFF;
-    }
-
-    return 0;
-}
-s32 fn_803BD16C(struct PF_STR* p_path, struct PF_STR* p_dir_path, struct PF_STR* p_filename, u32 wildcard) {
-    s8* p;
-    s8* p_tail_prev;
-    u32 code_mode;
-    struct PF_STR token;
-    struct PF_STR token_prev;
-    s32 err;
-
-    if (p_dir_path == NULL) {
-        return 10;
-    }
-
-    code_mode = VFiPFSTR_GetCodeMode(p_path);
-    fn_803A9A70(p_dir_path, code_mode);
-    fn_803A9A70(p_filename, code_mode);
-
-    p_dir_path->p_head = NULL;
-    if (p_filename != NULL) {
-        p_filename->p_head = NULL;
-    }
-
-    if (VFiPFSTR_StrNCmp(p_path, (const s8*)":", 1, 1, 1) == 0) {
-        VFiPFSTR_MoveStrPos(p_path, 2);
-    }
-
-    p = (s8*)p_path->p_head;
-    token.p_head = p;
-    token.p_tail = p;
-    token.code_mode = code_mode;
-    err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard);
-
-    switch (err) { case 0: break; default: return err; }
-
-    if (token.p_head == NULL || (u16)VFiPFSTR_StrLen(&token) == 0) {
-        return 2;
-    }
-
-    if (p_path->p_tail < token.p_tail) {
-        return 2;
-    }
-
-    token_prev = token;
-
-    while (1) {
-        if (VFiPFSTR_StrNCmp(&token, (const s8*)"", 2, 0, 1) == 0) {
-            p = (s8*)token_prev.p_tail;
-            break;
-        }
-
-        err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard);
-        switch (err) { case 0: break; default: return err; }
-
-        if ((u16)VFiPFSTR_StrLen(&token) == 0) {
-            return 2;
-        }
-
-        if (p_path->p_tail < token.p_tail) {
-            break;
-        }
-
-        if (token.p_head == NULL) {
-            break;
-        }
-
-        p_tail_prev = (s8*)token_prev.p_tail;
-        p = p_tail_prev;
-        token_prev = token;
-    }
-
-    p_dir_path->p_head = p_path->p_head;
-    p_dir_path->p_tail = p;
-    if (p_filename != NULL) {
-        *p_filename = token_prev;
-    }
-
-    return 0;
-}
-
-s32 VFiPFFAT_WriteClusterPage(PF_FFD* p_ffd, u32 cluster, u32 chain_index, u32 next_cluster, u32 use_clstlnk, PF_CACHE_PAGE** p_page) {
-    u32 index;
-    u32 interval;
-    u32 found_cluster;
-    u32* buffer;
-    s32 err;
-
-    switch (p_ffd->p_vol->bpb.fat_type) {
-    case FAT_12:
-        if (next_cluster > 0xFFF) err = 16;
-        else err = VFiPFFAT12_WriteFATEntryPage(p_ffd->p_vol, (u16)cluster, (u16)next_cluster, p_page);
-        break;
-    case FAT_16:
-        if (next_cluster > 0xFFFF) err = 16;
-        else err = VFiPFFAT16_WriteFATEntryPage(p_ffd->p_vol, cluster, next_cluster, p_page);
-        break;
-    case FAT_32:
-        if (next_cluster > 0xFFFFFFF) err = 16;
-        else err = VFiPFFAT32_WriteFATEntryPage(p_ffd->p_vol, cluster, next_cluster, p_page);
-        break;
-    default:
-        err = 15;
-        break;
-    }
-    switch (err) { case 0: break; default: return err; }
-    buffer = p_ffd->cluster_link.buffer;
-    if (buffer != NULL && use_clstlnk == 1) {
-        if (next_cluster == 0) {
-            interval = p_ffd->cluster_link.interval + 1;
-            index = chain_index / interval;
-            if (p_ffd->cluster_link.max_count >= index) {
-                if (chain_index % interval == 0) buffer[index] = 0;
-                if (p_ffd->cluster_link.save_index >= chain_index) {
-                    p_ffd->cluster_link.save_index = chain_index - 1;
-                    p_ffd->cluster_link.position = (chain_index - 1) / (p_ffd->cluster_link.interval + 1);
-                    p_ffd->cluster_link.interval_offset = (chain_index - 1) % (p_ffd->cluster_link.interval + 1);
-                }
-            }
-        } else if (cluster != lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) {
-            err = VFiPFFAT_FindClusterLinkPage(p_ffd, chain_index, &found_cluster, &use_clstlnk, *p_page);
-            switch (err) { case 0: break; default: return err; }
-            if (!use_clstlnk && p_ffd->cluster_link.max_count > p_ffd->cluster_link.position && p_ffd->cluster_link.max_count != 0) {
-                if (chain_index == p_ffd->cluster_link.position * (p_ffd->cluster_link.interval + 1)) {
-                    p_ffd->cluster_link.interval_offset = 0;
-                    p_ffd->cluster_link.buffer[p_ffd->cluster_link.position] = cluster;
-                    p_ffd->cluster_link.position++;
-                } else {
-                    p_ffd->cluster_link.interval_offset++;
-                }
-                p_ffd->cluster_link.save_index = chain_index;
-            }
-        }
-    }
-    return 0;
-}
-
-s32 VFiPFFILE_finfo(struct PF_FILE* p_file, struct PF_INFO* p_info) {
-    struct PF_VOLUME* p_vol;
-    struct PF_CURSOR save_cursor;
-    struct PF_FAT_HINT save_hint;
-    s32 err;
-
-    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 38;
-        return 38;
-    }
-
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_file->p_sfd->ffd.p_vol->last_error = err;
-        p_file->last_error = err;
-        return err;
-    }
-
-    if (!p_file || !p_file->p_sfd || (p_file->stat & 1) == 0 || (p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
-        lbl_8053B248.last_error = 38;
-        p_vol->last_error = 38;
-        return 38;
-    }
-
-    if ((p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
-        lbl_8053B248.last_error = 38;
-        p_vol->last_error = 38;
-        return 38;
-    }
-
-    if (p_info == NULL) {
-        lbl_8053B248.last_error = 10;
-        p_file->p_sfd->ffd.p_vol->last_error = 10;
-        p_file->last_error = 10;
-        return 10;
-    }
-
-    p_vol->cache.signature = p_file;
-    save_cursor = p_file->cursor;
-    save_hint = p_file->hint;
-
-    err = VFiPFFILE_p_finfo(p_file, p_info);
-
-    p_file->cursor = save_cursor;
-    p_file->hint = save_hint;
-    p_vol->cache.signature = NULL;
-
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_file->p_sfd->ffd.p_vol->last_error = err;
-        p_file->last_error = err;
-        return err;
-    }
-
-    return 0;
-}
-
-s32 VFiPFFILE_p_fwrite(struct PF_VOLUME* p_vol, u8* p_buf, u32 size, u32 count, struct PF_FILE* p_file, u32* p_count_written) {
-    u32 append_size;
-    struct PF_CACHE_PAGE* p_page;
-    u32 size_written;
-    s32 err;
-
-    size_written = 0;
-    *p_count_written = 0;
-    if ((p_file->open_mode & 8) == 0 && (p_file->open_mode & 2) != 0) {
-        return 10;
-    }
-    if ((p_file->p_sfd->lock.mode & 3) != 0 && ((p_file->p_sfd->lock.mode & 1) != 0 || (p_file->p_sfd->lock.mode & 2) != 0 && !p_file->lock_count)) {
-        return 25;
-    }
-
-    if ((p_file->open_mode & 4) != 0) {
-        pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
-    }
-
-    if (p_file->cursor.position > p_file->p_sfd->dir_entry.file_size) {
-        append_size = p_file->cursor.position - p_file->p_sfd->dir_entry.file_size;
-        p_file->cursor.position = p_file->p_sfd->dir_entry.file_size;
-        p_file->cursor.file_sector_index = p_file->cursor.position >> p_vol->bpb.log2_bytes_per_sector;
-        p_file->cursor.offset_in_sector = p_file->cursor.position & (p_vol->bpb.bytes_per_sector - 1);
-        err = VFiPFCACHE_AllocateDataPage(p_vol, -1, &p_page);
-        switch (err) { case 0: break; default: return err; }
-        VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
-        while (append_size) {
-            if (append_size > p_vol->bpb.bytes_per_sector) {
-                err = VFiPFFILE_Cursor_Write(p_file, p_page->p_buf, p_vol->bpb.bytes_per_sector, &size_written);
-                switch (err) { case 0: break; default: return err; }
-            } else {
-                err = VFiPFFILE_Cursor_Write(p_file, p_page->p_buf, append_size, &size_written);
-                switch (err) { case 0: break; default: return err; }
-                break;
-            }
-            append_size -= p_vol->bpb.bytes_per_sector;
-        }
-        VFiPFCACHE_FreeDataPage(p_vol, p_page);
-    }
-    err = VFiPFFILE_Cursor_Write(p_file, p_buf, size * count, &size_written);
-    *p_count_written = size_written / size;
-    switch (err) { case 0: break; default: return err; }
-    return 0;
-}
-
-s32 VFiPFFILE_fwrite(u8* p_buf, u32 size, u32 count, struct PF_FILE* p_file, u32* p_count_written) {
-    struct PF_VOLUME* p_vol;
-    u32 count_written;
-    s32 err;
-
-    if (p_count_written == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    *p_count_written = 0;
-
-    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 38;
-        p_file->p_sfd->ffd.p_vol->last_error = 38;
-        p_file->last_error = 38;
-        return 38;
-    }
-
-    err = VFiPFVOL_CheckForWrite(p_vol);
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-
-    if (!p_file || !p_file->p_sfd || (p_file->stat & 1) == 0 || (p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
-        lbl_8053B248.last_error = 38;
-        p_vol->last_error = 38;
-        return 38;
-    }
-
-    if ((p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
-        lbl_8053B248.last_error = 38;
-        p_vol->last_error = 38;
-        return 38;
-    }
-
-    if (p_buf == NULL || count == 0 || size == 0) {
-        lbl_8053B248.last_error = 10;
-        p_file->p_sfd->ffd.p_vol->last_error = 10;
-        p_file->last_error = 10;
-        return 10;
-    }
-
-    p_vol->cache.signature = p_file;
-    err = VFiPFFILE_p_fwrite(p_vol, p_buf, size, count, p_file, &count_written);
-    *p_count_written = count_written;
-    p_vol->cache.signature = NULL;
-
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_file->p_sfd->ffd.p_vol->last_error = err;
-        p_file->last_error = err;
-    }
-
-    if (count_written > 0) {
-        VFiPFENT_getcurrentDateTimeForEnt(&p_file->p_sfd->dir_entry.modify_date, &p_file->p_sfd->dir_entry.modify_time);
-        p_file->p_sfd->dir_entry.access_date = p_file->p_sfd->dir_entry.modify_date;
-        p_file->p_sfd->stat |= 4;
-    }
-
-    return err;
 }
 
 static inline u32 VFiPFFILE_Cursor_AdvanceToWrite(struct PF_FILE* p_file, u32 n, u32 sector) {
@@ -4556,64 +551,6 @@ static inline s32 VFiPFFILE_Cursor_WriteBodySectors(struct PF_VOLUME* p_vol, str
     return 0;
 }
 
-s32 VFiPFFILE_Cursor_WriteHeadSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write) {
-    s32 err;
-    u32 max_writable_size;
-    u32 success_size;
-
-    *p_size_write = 0;
-    if (p_file->cursor.offset_in_sector == 0) {
-        return 0;
-    }
-
-    max_writable_size = p_vol->bpb.bytes_per_sector - p_file->cursor.offset_in_sector;
-    if (size > max_writable_size) {
-        size = max_writable_size;
-    }
-
-    if (p_file->cursor.sector == -1) {
-        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
-        switch (err) { case 0: break; default: return err; }
-        if (p_file->cursor.sector == -1) {
-            pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
-            return 28;
-        }
-    }
-    err = VFiPFSEC_WriteData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
-    if (err && success_size == 0) {
-        return err;
-    }
-    *p_size_write = success_size;
-    VFiPFFILE_Cursor_AdvanceToWrite(p_file, success_size, p_file->cursor.sector);
-
-    return 0;
-}
-
-s32 VFiPFFILE_Cursor_Write_Overwrite(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write) {
-    s32 err;
-    u32 success_size;
-    u32 num_sector;
-    u32 max_writable_size;
-
-    max_writable_size = size;
-    *p_size_write = 0;
-    err = VFiPFFAT_GetContinuousSector(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, size, &p_file->cursor.sector, &num_sector);
-    switch (err) { case 0: break; default: return err; }
-
-    if (!num_sector || p_file->cursor.sector == -1) {
-        pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
-        return 28;
-    } else {
-        if (max_writable_size > num_sector << p_vol->bpb.log2_bytes_per_sector) {
-            max_writable_size = num_sector << p_vol->bpb.log2_bytes_per_sector;
-        }
-        err = VFiPFFILE_Cursor_WriteBodySectors(p_vol, p_file, &p_buf[*p_size_write], max_writable_size, &success_size);
-        *p_size_write = success_size;
-        switch (err) { case 0: break; default: return err; }
-    }
-    return 0;
-}
-
 static inline s32 VFiPFFILE_Cursor_Write_Append(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write, u32* p_num_append) {
     s32 err;
     u32 written;
@@ -4633,220 +570,6 @@ static inline s32 VFiPFFILE_Cursor_Write_Append(struct PF_VOLUME* p_vol, struct 
     *p_size_write += written;
     return (err != 0) ? err : 0;
 }
-
-s32 VFiPFFILE_Cursor_Write(struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write) {
-    struct PF_VOLUME* p_vol;
-    s32 err;
-    u32 size_write;
-    u32 num_alloc_clusters;
-    u32 append_size;
-    u32 overwrite_size;
-
-    p_file->p_sfd->ffd.p_hint = &p_file->hint;
-    *p_size_write = 0;
-    if (0xFFFFFFFF - p_file->cursor.position < size) {
-        size = 0xFFFFFFFF - p_file->cursor.position;
-        lbl_8053B248.last_error = 37;
-        p_file->p_sfd->ffd.p_vol->last_error = 37;
-        p_file->last_error = 37;
-    }
-
-    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
-
-    err = VFiPFFILE_Cursor_WriteHeadSector(p_vol, p_file, p_buf, size, &size_write);
-    *p_size_write += size_write;
-    switch (err) { case 0: break; default: return err; }
-    if (size_write >= size) {
-        return 0;
-    }
-    size -= size_write;
-
-    err = VFiPFFAT_CountAllocatedClusters(&p_file->p_sfd->ffd, p_file->cursor.position + size, &num_alloc_clusters);
-    switch (err) { case 0: break; default: return err; }
-    if (p_file->cursor.position + size > num_alloc_clusters << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster)) {
-        append_size = p_file->cursor.position + size - (num_alloc_clusters << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster));
-        overwrite_size = size - append_size;
-    } else {
-        overwrite_size = size;
-        append_size = 0;
-    }
-
-    while (overwrite_size != 0 && overwrite_size >= p_vol->bpb.bytes_per_sector) {
-        err = VFiPFFILE_Cursor_Write_Overwrite(p_vol, p_file, &p_buf[*p_size_write], overwrite_size, &size_write);
-        *p_size_write += size_write;
-        switch (err) { case 0: break; default: return err; }
-        overwrite_size -= size_write;
-        size -= size_write;
-    }
-
-    while (append_size != 0 && size >= p_vol->bpb.bytes_per_sector) {
-        err = VFiPFFILE_Cursor_Write_Append(p_vol, p_file, &p_buf[*p_size_write], append_size, &size_write, &overwrite_size);
-        *p_size_write += size_write;
-        switch (err) { case 0: break; default: return err; }
-        if (overwrite_size == 0) {
-            return 0;
-        }
-        append_size -= overwrite_size;
-        size -= size_write;
-    }
-
-    err = VFiPFFILE_Cursor_WriteTailSector(p_vol, p_file, &p_buf[*p_size_write], size, append_size, &size_write);
-    *p_size_write += size_write;
-    switch (err) { case 0: break; default: return err; }
-    return 0;
-}
-
-s32 VFiPFSEC_WriteData(struct PF_VOLUME* p_vol, const u8* p_buf, u32 sector, u16 offset, u32 size, u32* p_success_size, u32 set_sig) {
-    s32 err;
-    struct PF_CACHE_PAGE* p_page;
-    u32 num_success;
-    u32 num_sector;
-    u32 adjust_sector;
-    u32 rest_sector;
-
-    *p_success_size = 0;
-
-    if (!p_vol) {
-        return 10;
-    }
-    if (!p_buf) {
-        return 10;
-    }
-    if (((p_vol->flags & 1) == 0) || !VFiPFDRV_IsInserted(p_vol) || VFiPFDRV_IsWProtected(p_vol)) {
-        return 9;
-    }
-    if (offset != 0 || size < p_vol->bpb.bytes_per_sector) {
-        err = VFiPFCACHE_ReadDataPageAndFlushIfNeeded(p_vol, sector, &p_page, set_sig);
-        switch (err) { case 0: break; default: return err; }
-
-        VFipf_memcpy(&p_page->p_buf[offset], (void*)p_buf, size);
-
-        err = VFiPFCACHE_WriteDataPage(p_vol, p_page, set_sig);
-        switch (err) { case 0: break; default: return err; }
-        *p_success_size = size;
-    } else {
-        if ((offset == 0) && ((size & (p_vol->bpb.bytes_per_sector - 1)) == 0)) {
-            err = VFiPFCACHE_WriteDataNumSectorAndFreeIfNeeded(p_vol, p_buf, sector, size >> p_vol->bpb.log2_bytes_per_sector, &num_success);
-            switch (err) { case 0: break; default: return err; }
-
-            *p_success_size = num_success << p_vol->bpb.log2_bytes_per_sector;
-            if (num_success != (size >> p_vol->bpb.log2_bytes_per_sector)) {
-                return 17;
-            }
-        } else {
-            if (offset == 0) {
-                u32 num_sector = size >> p_vol->bpb.log2_bytes_per_sector;
-                u32 rest_sector = (sector + num_sector) % p_vol->cache.data_buff_size;
-
-                if (num_sector > rest_sector) {
-                    u32 adjust_sector = num_sector - rest_sector;
-                    err = VFiPFCACHE_WriteDataNumSectorAndFreeIfNeeded(p_vol, p_buf, sector, adjust_sector, &num_success);
-                    switch (err) { case 0: break; default: return err; }
-
-                    *p_success_size = num_success << p_vol->bpb.log2_bytes_per_sector;
-
-                    if (num_success != adjust_sector) {
-                        return 17;
-                    }
-
-                    sector += adjust_sector;
-                    num_sector -= adjust_sector;
-                }
-
-                if (num_sector != 0) {
-                    err = VFiPFCACHE_ReadDataPageAndFlushIfNeeded(p_vol, sector, &p_page, set_sig);
-                    switch (err) { case 0: break; default: return err; }
-
-                    VFipf_memcpy(p_page->p_buf, (void*)(p_buf + *p_success_size), num_sector << p_vol->bpb.log2_bytes_per_sector);
-
-                    err = VFiPFCACHE_WriteDataPage(p_vol, p_page, set_sig);
-                    switch (err) { case 0: break; default: return err; }
-
-                    *p_success_size += num_sector << p_vol->bpb.log2_bytes_per_sector;
-                }
-                goto end;
-            }
-            return 10;
-        }
-    }
-end:
-    return 0;
-}
-
-s32 VFiPFFILE_Cursor_ReadTailSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
-    s32 err;
-    u32 success_size;
-
-    *p_size_read = 0;
-    if (size == 0) {
-        return 0;
-    }
-
-    if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
-        size = p_file->p_sfd->dir_entry.file_size - p_file->cursor.position;
-        if (size == 0) {
-            return 0;
-        }
-    }
-
-    if (p_file->cursor.sector == -1) {
-        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
-        switch (err) { case 0: break; default: return err; }
-        if (p_file->cursor.sector == -1) {
-            pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
-            return 28;
-        }
-        if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
-            pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
-            return 27;
-        }
-    }
-
-    err = VFiPFSEC_ReadData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
-    if (err && success_size == 0) {
-        return err;
-    }
-    *p_size_read = success_size;
-    VFiPFFILE_Cursor_AdvanceToRead(p_file, success_size, p_file->cursor.sector);
-
-    return 0;
-}
-
-s32 fn_803B11A4(PF_VOLUME* p_vol, PF_STR* path) {
-    PF_DIR_ENT ent;
-    PF_ENT_ITER iter;
-    s32 err;
-    if ((VFiPFSTR_StrNCmp(path, (const s8*)"\\", 1, 0, 1) == 0 ||
-         VFiPFSTR_StrNCmp(path, (const s8*)"/", 1, 0, 1) == 0) &&
-        VFiPFSTR_StrNCmp(path, (const s8*)"", 1, 1, 1) == 0) {
-        err = VFiPFENT_GetRootDir(p_vol, &ent);
-        switch (err) { case 0: break; default: return err; }
-        err = fn_803C1054(p_vol, &ent);
-        return err ? err : 0;
-    }
-    if ((u16)VFiPFSTR_StrNumChar(path, 1) == 2 &&
-        VFiPFSTR_StrNCmp(path, (const s8*)":", 1, 1, 1) == 0) return 0;
-    if ((u16)VFiPFSTR_StrNumChar(path, 1) == 3 &&
-        VFiPFSTR_StrNCmp(path, (const s8*)":", 1, 1, 1) == 0 &&
-        (VFiPFSTR_StrNCmp(path, (const s8*)"\\", 1, 2, 1) == 0 ||
-         VFiPFSTR_StrNCmp(path, (const s8*)"/", 1, 2, 1) == 0)) {
-        err = VFiPFENT_GetRootDir(p_vol, &ent);
-        switch (err) { case 0: break; default: return err; }
-        err = fn_803C1054(p_vol, &ent);
-        return err ? err : 0;
-    }
-    if (VFiPFSTR_StrNCmp(path, (const s8*)":", 1, 1, 1) == 0 &&
-        (VFiPFSTR_StrNCmp(path, (const s8*)"\\", 1, 2, 1) == 0 ||
-         VFiPFSTR_StrNCmp(path, (const s8*)"/", 1, 2, 1) == 0))
-        VFiPFSTR_MoveStrPos(path, 2);
-    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, path, 0);
-    switch (err) { case 0: break; default: return err; }
-    if (!(ent.attr & 0x10)) return 20;
-    err = fn_803C1054(p_vol, &ent);
-    return err ? err : 0;
-}
-
-#define VFiPFFILE_ReleaseSFD VFiPFFILE_ReleaseSFD_inl
 // TODO: clean up - inline helper adapted from the ogws pf_file.c donor (static + inlined in retail)
 static inline s32 VFiPFFILE_ReleaseSFD_inl(struct PF_SFD* p_sfd) {
     if (!--p_sfd->num_handlers) {
@@ -4855,934 +578,11 @@ static inline s32 VFiPFFILE_ReleaseSFD_inl(struct PF_SFD* p_sfd) {
     }
     return 0;
 }
-
-#define VFiPFFILE_ReleaseUFD VFiPFFILE_ReleaseUFD_inl
 // TODO: clean up - inline helper adapted from the ogws pf_file.c donor (static + inlined in retail)
 static inline s32 VFiPFFILE_ReleaseUFD_inl(struct PF_FILE* p_file) {
     p_file->stat &= ~1u;
     return 0;
 }
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-u32 VFiPFPATH_CheckExtShortName(struct PF_STR* p_str, u32 target, u32 wildcard) {
-    u32 result;
-    s16 i;
-    s16 num;
-    u32 is_wildcard;
-    s8 sig[2] = { 1, 2 };
-    s8* p_c;
-    u16* p_wc;
-
-    result = 0;
-    is_wildcard = 0;
-
-    if (p_str == NULL) {
-        return 10;
-    }
-
-    if (VFiPFSTR_StrNCmp(p_str, sig, target, 0, 2) == 0 || (VFiPFSTR_StrNCmp(p_str, (const s8*)"?", target, 0, 1) == 0 && (VFiPFSTR_StrNCmp(p_str, (const s8*)"?", target, 1, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"*", target, 0, 1) == 0)) || VFiPFSTR_StrNCmp(p_str, (const s8*)"*", target, 0, 1) == 0) {
-        i = 2;
-        goto jump;
-        while (1) {
-            if ((u32)VFiPFSTR_GetCodeMode(p_str) == 1) {
-                p_c = (s8*)VFiPFSTR_GetStrPos(p_str, target);
-                num = p_c[i] - '0';
-            } else {
-                p_wc = (u16*)VFiPFSTR_GetStrPos(p_str, target);
-                num = p_wc[i] - '0';
-            }
-
-            if (num < 0 || num > 9) {
-                if (wildcard == 0) {
-                    break;
-                }
-
-                if (VFiPFSTR_StrNCmp(p_str, (const s8*)"*", target, i, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"?", target, i, 1) == 0) {
-                    if (wildcard == 1 && VFiPFSTR_StrNCmp(p_str, (const s8*)"*", target, i, 1) == 0) {
-                        is_wildcard = 1;
-                    }
-                } else {
-                    break;
-                }
-            }
-
-            i++;
-        jump:;
-            if (i < 8) {
-                if ((VFiPFSTR_StrNCmp(p_str, (const s8*)"\\", target, i, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"/", target, i, 1) == 0) == 0 && (VFiPFSTR_StrNCmp(p_str, (const s8*)" ", target, i, 1) != 0 && VFiPFSTR_StrNCmp(p_str, (const s8*)"", target, i, 1) != 0)) {
-                    continue;
-                }
-            }
-            break;
-        }
-
-        if (i == 8 || is_wildcard == 1) {
-            if (((VFiPFSTR_StrNCmp(p_str, (const s8*)" ", target, i, 1) == 0) || (VFiPFSTR_StrNCmp(p_str, (const s8*)"\\", target, i, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"/", target, i, 1) == 0) == 0) || (VFiPFSTR_StrNCmp(p_str, (const s8*)"", target, i, 1) == 0)) {
-                result = i;
-            }
-        }
-    }
-    return result;
-}
-
-// TODO: clean up - body adapted from the ogws pf_sector.c donor; give variables real names
-s32 VFiPFSEC_ReadData(struct PF_VOLUME* p_vol, u8* p_buf, u32 sector, u16 offset, u32 size, u32* p_success_size, u32 set_sig) {
-    struct PF_CACHE_PAGE* p_page;
-    u32 num_success;
-    u32 num_sector;
-    u32 adjust_sector;
-    u32 rest_sector;
-    s32 err;
-
-    u32 cache_remaining_sectors;  // Extra variable. Not in DWARF.
-
-    *p_success_size = 0;
-    if (!p_vol) {
-        return 10;
-    }
-    if (!p_buf) {
-        return 10;
-    }
-    if (((p_vol->flags & 1) == 0) || !VFiPFDRV_IsInserted(p_vol)) {
-        return 9;
-    }
-    if (offset != 0 || size < p_vol->bpb.bytes_per_sector) {
-        err = VFiPFCACHE_ReadDataPage(p_vol, sector, &p_page, set_sig);
-        if (err) {
-            return err;
-        }
-        VFipf_memcpy(p_buf, &p_page->p_buf[offset], size);
-        *p_success_size = size;
-    } else if (offset == 0 && (size & (p_vol->bpb.bytes_per_sector - 1)) == 0) {
-        err = VFiPFCACHE_ReadDataNumSector(p_vol, p_buf, sector, size >> p_vol->bpb.log2_bytes_per_sector, &num_success);
-        if (err) {
-            return err;
-        }
-        *p_success_size += num_success << p_vol->bpb.log2_bytes_per_sector;
-        if (num_success != (size >> p_vol->bpb.log2_bytes_per_sector)) {
-            return 17;
-        }
-    } else {
-        if (offset == 0) {
-            p_page = VFiPFCACHE_SearchDataCache(p_vol, sector);
-            if (p_page) {
-                cache_remaining_sectors = p_page->sector + p_page->size - sector;
-                num_sector = size >> p_vol->bpb.log2_bytes_per_sector;
-                if (cache_remaining_sectors <= num_sector) {
-                    VFipf_memcpy(p_buf, p_page->p_buf, cache_remaining_sectors << p_vol->bpb.log2_bytes_per_sector);
-                    *p_success_size += cache_remaining_sectors << p_vol->bpb.log2_bytes_per_sector;
-                    sector += cache_remaining_sectors;
-                    size -= cache_remaining_sectors << p_vol->bpb.log2_bytes_per_sector;
-                } else {
-                    if (cache_remaining_sectors > num_sector) {
-                        VFipf_memcpy(p_buf, p_page->p_buf, size);
-                        *p_success_size += size;
-                        size = 0;
-                    }
-                }
-            }
-            if (size != 0) {
-                num_sector = size >> p_vol->bpb.log2_bytes_per_sector;
-                rest_sector = (sector + num_sector) % p_vol->cache.data_buff_size;
-                if (num_sector > rest_sector) {
-                    adjust_sector = num_sector - rest_sector;
-                    err = VFiPFCACHE_ReadDataNumSector(p_vol, p_buf + *p_success_size, sector, adjust_sector, &num_success);
-                    if (err) {
-                        return err;
-                    }
-                    *p_success_size += num_success << p_vol->bpb.log2_bytes_per_sector;
-                    if (num_success != adjust_sector) {
-                        return 17;
-                    }
-                    sector += adjust_sector;
-                    num_sector -= adjust_sector;
-                }
-                if (num_sector != 0) {
-                    err = VFiPFCACHE_ReadDataPage(p_vol, sector, &p_page, set_sig);
-                    if (err) {
-                        return err;
-                    }
-                    VFipf_memcpy(p_buf + *p_success_size, p_page->p_buf, num_sector << p_vol->bpb.log2_bytes_per_sector);
-                    *p_success_size += num_sector << p_vol->bpb.log2_bytes_per_sector;
-                }
-            }
-            goto end;
-        }
-        return 10;
-    }
-end:
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
-s32 VFiPFFILE_createEmptyFile(struct PF_VOLUME* p_vol, struct PF_DIR_ENT* p_file_ent, struct PF_STR* p_filename, u32 namelength) {
-    struct PF_DIR_ENT ent;
-    u8 buf[32];
-    u32 position;
-    u8 num_entry_LFNs;
-    u32 i;
-    u8 sum;
-    u32 OldSector;
-    u32 NextChain[2];
-    struct PF_FFD ffd;
-    struct PF_FAT_HINT hint;
-    u32 success_size;
-    s32 pozIdx;
-    s32 err;
-
-    ent = *p_file_ent;
-    VFiPFFAT_InitFFD(&ffd, &hint, ent.p_vol, &ent.start_cluster);
-
-    if (p_vol->num_opened_files >= 5) {
-        return 21;
-    }
-
-    err = VFiPFPATH_parseShortName((s8*)p_file_ent->short_name, p_filename);
-    if (err != 0) {
-        if (p_file_ent->short_name[0] == 0) {
-            return 1;
-        }
-    }
-
-    if (err != 0) {
-        err = VFiPFENT_AdjustSFN(&ent, (s8*)p_file_ent->short_name); /* &ent not p_file_ent */
-        if (err) {
-            return err;
-        }
-        if (VFiPFSTR_GetCodeMode(p_filename) == 1) {
-            VFiPFPATH_transformInUnicode((u16*)p_file_ent->long_name, (const s8*)VFiPFSTR_GetStrPos(p_filename, 1));
-        } else {
-            VFipf_w_strcpy((u16*)p_file_ent->long_name, (const u16*)VFiPFSTR_GetStrPos(p_filename, 1));
-        }
-    } else {
-        p_file_ent->long_name[0] = 0;
-    }
-
-    if (p_vol->bpb.fat_type == FAT_32) {
-        p_file_ent->start_cluster = 1;
-    } else {
-        p_file_ent->start_cluster = 0;
-    }
-
-    p_file_ent->file_size = 0;
-    p_file_ent->p_vol = p_vol;
-    p_file_ent->small_letter_flag = 0;
-    p_file_ent->attr = 0x20;
-
-    p_file_ent->create_time_ms = VFiPFENT_getcurrentDateTimeForEnt(&p_file_ent->create_date, &p_file_ent->create_time);
-    p_file_ent->access_date = p_file_ent->create_date;
-    p_file_ent->modify_time = p_file_ent->create_time;
-    p_file_ent->modify_date = p_file_ent->create_date;
-
-    if (p_file_ent->long_name[0] != 0 && (p_file_ent->small_letter_flag & 0x18) == 0) {
-        num_entry_LFNs = namelength / 13 + (namelength % 13 != 0);
-        err = VFiPFENT_allocateEntryPos(p_file_ent, num_entry_LFNs + 1, &ffd, NextChain, p_filename, (u32*)&pozIdx);
-        if (err) {
-            return err;
-        }
-
-        if ((lbl_8053B248.setting & 2) == 2) {
-            VFiPFPATH_AdjustExtShortName((s8*)p_file_ent->short_name, pozIdx);
-        }
-
-        p_file_ent->num_entry_LFNs = num_entry_LFNs;
-        OldSector = p_file_ent->entry_sector;
-        sum = VFiPFENT_CalcCheckSum(p_file_ent);
-
-        position = (u32)NextChain;
-        for (i = num_entry_LFNs; i >= 1; i--) {
-            VFiPFENT_storeLFNEntryFieldsToBuf(buf, p_file_ent, i, sum, i == num_entry_LFNs);
-            err = VFiPFSEC_WriteData(p_vol, buf, OldSector, p_file_ent->entry_offset, 32, &success_size, 0);
-            if (err) {
-                return err;
-            }
-            if (success_size != 32) {
-                return 17;
-            }
-            p_file_ent->entry_offset += 32;
-            if (p_file_ent->entry_offset >= p_vol->bpb.bytes_per_sector) {
-                p_file_ent->entry_offset = 0;
-                OldSector = *(u32*)position;
-                position += 4;
-            }
-        }
-        p_file_ent->entry_sector = OldSector;
-    } else {
-        err = VFiPFENT_allocateEntry(p_file_ent, 1, &ffd, NextChain, p_filename);
-        if (err) {
-            return err;
-        }
-    }
-
-    if (p_file_ent->start_cluster == 1) {
-        p_file_ent->start_cluster = 0;
-    }
-
-    return VFiPFENT_updateEntry(p_file_ent, 1);
-}
-
-// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
-s32 VFiPFENT_searchEmptyTailSFN(struct PF_FFD* p_ffd, u32 tail_index, const s8* pattern, u32* p_tail_bit) {
-    struct PF_ENT_ITER iter;
-    u8 attr;
-    s32 err;
-    u32 bit_pos;
-    u32 sfn_taillen;
-    u32 sfn_baselen;
-    u32 i;
-    s8 sfnbuf[13];
-    s8 patbuf[13];
-    struct PF_VOLUME* p_vol;
-
-    p_vol = p_ffd->p_vol;
-    VFipf_memset(p_tail_bit, 0, 4 * p_vol->tail_entry.tracker_size);
-    iter.ffd = *p_ffd;
-    for (err = VFiPFENT_ITER_IteratorInitialize(&iter, 0); !VFiPFENT_ITER_IsAtLogicalEnd(&iter); err = VFiPFENT_ITER_Advance(&iter, 0)) {
-        if (err) {
-            return err;
-        }
-        if (!iter.buf[0]) {
-            break;
-        }
-        if (iter.buf[0] != 229 && (iter.buf[11] & 0xF) != 0xF && (iter.buf[11] & 8) == 0) {
-            VFiPFPATH_getShortName(sfnbuf, iter.buf, 0);
-            for (sfn_taillen = 1; sfnbuf[sfn_taillen] != 126 && sfnbuf[sfn_taillen] && sfn_taillen < 7; ++sfn_taillen);
-            if (sfn_taillen < 7 && sfnbuf[sfn_taillen] == 126) {
-                for (sfn_baselen = sfn_taillen + 1; sfnbuf[sfn_baselen] >= 48 && sfnbuf[sfn_baselen] <= 57; ++sfn_baselen);
-                if (sfnbuf[sfn_baselen] == 46 || !sfnbuf[sfn_baselen]) {
-                    i = sfn_baselen - sfn_taillen - 1;
-                    bit_pos = 0;
-                    while (i) {
-                        bit_pos = bit_pos * 10;
-                        bit_pos += sfnbuf[sfn_baselen - i] - 48;
-                        i--;
-                    }
-                    VFipf_strcpy(patbuf, pattern);
-                    VFiPFPATH_parseShortNameNumeric(patbuf, bit_pos);
-                    if (!VFiPFPATH_cmpTailSFN(sfnbuf, patbuf) && bit_pos >= tail_index && bit_pos < 32 * p_vol->tail_entry.tracker_size + tail_index) {
-                        bit_pos -= tail_index;
-                        p_tail_bit[bit_pos >> 5] |= 1u << bit_pos;
-                    }
-                }
-            }
-        }
-    }
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
-s32 VFiPFENT_findEntryPos(struct PF_FFD* p_ffd, struct PF_DIR_ENT* p_ent, u32 index_search_from, struct PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_lpos, u32* p_ppos) {
-    s32 err;
-    struct PF_ENT_ITER iter;
-    u32 logical_index;
-    u32 is_extsfn;
-
-    is_extsfn = 0;
-
-    if (!p_ffd) {
-        *p_lpos = 999999;
-        *p_ppos = 999999;
-        return 10;
-    }
-
-    if (!p_ent) {
-        *p_lpos = 999999;
-        *p_ppos = 999999;
-        return 10;
-    }
-
-    if (index_search_from >= 999999) {
-        *p_lpos = 999999;
-        *p_ppos = 999999;
-        return 10;
-    }
-
-    if (!p_pattern) {
-        *p_lpos = 999999;
-        *p_ppos = 999999;
-        return 10;
-    }
-
-    if ((attr_required & attr_unwanted) != 0) {
-        *p_lpos = 999999;
-        *p_ppos = 999999;
-        return 10;
-    }
-
-    *p_lpos = 0;
-    *p_ppos = 0;
-
-    p_ent->num_entry_LFNs = 0;
-    p_ent->ordinal = 0;
-    p_ent->check_sum = 0;
-    p_ent->long_name[0] = 0;
-
-    logical_index = 0;
-
-    if ((lbl_8053B248.setting & 2) == 2) {
-        is_extsfn = VFiPFPATH_GetExtShortNameIndex(p_pattern, &index_search_from);
-    }
-
-    iter.ffd = *p_ffd;
-
-    if (is_extsfn == 1) {
-        err = VFiPFENT_ITER_IteratorInitialize(&iter, index_search_from - 1);
-        if (err != 0) {
-            *p_lpos = 999999;
-            *p_ppos = 999999;
-            return err;
-        }
-
-        err = VFiPFENT_getEntry(p_ent, &iter, p_pattern, attr_required, attr_unwanted, &logical_index);
-
-        if (err == 0) {
-            *p_lpos = 999999;
-            *p_ppos = 999999;
-            return 3;
-        }
-
-        if ((iter.buf[0] & 0x40) != 0) {
-            err = VFiPFENT_ITER_IteratorInitialize(&iter, index_search_from);
-            if (err != 0) {
-                *p_lpos = 999999;
-                *p_ppos = 999999;
-                return err;
-            }
-
-            err = VFiPFENT_getEntry(p_ent, &iter, p_pattern, attr_required, attr_unwanted, &logical_index);
-
-            if (err == 0) {
-                p_ent->p_vol = p_ffd->p_vol;
-                *p_lpos = logical_index;
-                *p_ppos = iter.index;
-                return 0;
-            }
-        }
-
-    } else {
-        err = VFiPFENT_ITER_IteratorInitialize(&iter, index_search_from);
-        while (VFiPFENT_ITER_IsAtLogicalEnd(&iter) == 0) {
-            if (err != 0) {
-                *p_lpos = 999999;
-                *p_ppos = 999999;
-                return err;
-            }
-            if (iter.buf[0] == 0) {
-                break;
-            }
-            if (iter.buf[0] == 0xE5) {
-                p_ent->num_entry_LFNs = 0;
-                p_ent->long_name[0] = 0;
-
-            } else {
-                err = VFiPFENT_getEntry(p_ent, &iter, p_pattern, attr_required, attr_unwanted, &logical_index);
-
-                if (err == 0) {
-                    p_ent->p_vol = p_ffd->p_vol;
-                    *p_lpos = logical_index;
-                    *p_ppos = iter.index;
-                    return 0;
-                }
-            }
-
-            err = VFiPFENT_ITER_Advance(&iter, 0);
-        }
-    }
-
-    *p_lpos = 999999;
-    *p_ppos = 999999;
-    return 3;
-}
-
-// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
-s32 VFiPFENT_allocateEntryPos(struct PF_DIR_ENT* p_ent, u8 num_entries, struct PF_FFD* p_ffd, u32* p_next_chain, struct PF_STR* p_filename, u32* p_pos) {
-    s32 err;
-    struct PF_VOLUME* p_vol;
-    struct PF_ENT_ITER iter;
-    struct PF_DIR_ENT wk_ent;
-    u32 wk_sector;
-    u16 wk_offset;
-    u32 prev_sector;
-    u32 next_sector1;
-    u32 next_sector2;
-    u32 is_found;
-    u32 sector;
-    u32 count_unused_entries;
-    u32 physical_index;
-    u32 dummy_index;
-
-    if (!p_ffd) {
-        return 10;
-    }
-    if (!p_ffd->p_vol) {
-        return 10;
-    }
-    if (!num_entries) {
-        return 10;
-    }
-    if (num_entries > 21) {
-        return 10;
-    }
-
-    if ((lbl_8053B248.setting & 2) == 2) {
-        if ((u32)VFiPFPATH_CheckExtShortNameSignature(p_filename) == 1) {
-            return 1;
-        }
-    }
-
-    p_vol = p_ffd->p_vol;
-    count_unused_entries = 0;
-    physical_index = 0;
-
-    wk_sector = -1;
-    wk_offset = 0;
-    p_next_chain[1] = -1;
-    p_next_chain[0] = -1;
-    prev_sector = -1;
-    next_sector2 = -1;
-    next_sector1 = -1;
-    is_found = 0;
-
-    iter.sector = 0;
-    iter.index = 0;
-    iter.ffd = *p_ffd;
-    err = VFiPFENT_ITER_IteratorInitialize(&iter, 0);
-
-    while (1) {
-        if (err != 0) {
-            if (err == 16) {
-                break;
-            }
-            return err;
-        }
-
-        if (iter.sector == -1) {
-            break;
-        }
-        if (is_found == 0 && count_unused_entries == 0) {
-            wk_offset = iter.offset;
-            wk_sector = iter.sector;
-            prev_sector = iter.sector;
-        }
-        if (is_found == 0) {
-            if (iter.buf[0] == 0 || iter.buf[0] == 0xE5) {
-                if (prev_sector != iter.sector) {
-                    if (next_sector1 == -1) {
-                        next_sector1 = iter.sector;
-                    } else {
-                        next_sector2 = iter.sector;
-                    }
-                    prev_sector = iter.sector;
-                }
-                count_unused_entries++;
-            } else {
-                count_unused_entries = 0;
-                next_sector1 = -1;
-                next_sector2 = -1;
-            }
-        }
-        if (count_unused_entries >= num_entries) {
-            if (is_found == 0) {
-                physical_index = iter.index;
-                is_found = 1;
-            }
-            if (iter.buf[0] == 0) {
-                break;
-            }
-        }
-        if (iter.buf[0] != 0 && iter.buf[0] != 0xE5) {
-            err = VFiPFENT_getEntry(&wk_ent, &iter, p_filename, 0x7F, 0, &dummy_index);
-            if (err == 0) {
-                *p_ent = wk_ent;
-                p_ent->p_vol = p_ffd->p_vol;
-                return 8;
-            }
-        }
-        if (iter.offset + 32 == p_vol->bpb.bytes_per_sector) {
-            err = VFiPFFAT_GetSectorSpecified(p_ffd, iter.file_sector_index + 1, 0, &sector);
-            if (err != 0) {
-                return err;
-            }
-            if (sector == -1 && is_found == 1) {
-                break;
-            }
-        }
-        err = VFiPFENT_ITER_Advance(&iter, 1);
-    }
-
-    if (is_found == 0) {
-        return 5;
-    }
-
-    p_next_chain[0] = next_sector1;
-    p_next_chain[1] = next_sector2;
-    p_ent->entry_sector = wk_sector;
-    p_ent->entry_offset = wk_offset;
-    *p_pos = physical_index;
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_fat12.c donor; give variables real names
-s32 VFiPFFAT12_ReadFATEntryPage(struct PF_VOLUME* p_vol, u16 cluster, u32* p_value, struct PF_CACHE_PAGE** pp_page) {
-    s32 err;
-    u32 offset;
-    u32 sector;
-    u32 current_fat;
-    s32 result;
-
-    if (!p_vol) {
-        return 10;
-    }
-    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
-        return 14;
-    }
-
-    offset = (u16)(cluster + (cluster >> 1));
-    sector = p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector) & 0xFFFF;
-
-    if ((p_vol->bpb.ext_flags & 0x80) == 0) {
-        current_fat = 1;
-    } else {
-        current_fat = (u32)(p_vol->bpb.ext_flags & 7);
-    }
-
-    err = 0;
-    do {
-        if (err == 0x1000 && p_vol->p_callback != 0) {
-            result = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
-            if (result == 0) {
-                err = 0;
-                continue;
-            }
-            if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < (u32)p_vol->bpb.num_active_FATs) {
-                current_fat++;
-                sector += p_vol->bpb.sectors_per_FAT;
-                err = 0;
-                continue;
-            }
-
-        } else {
-            if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
-                if ((*pp_page)->option == 1) {
-                    err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-                    if (err != 0) {
-                        return err;
-                    }
-                }
-
-                err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
-                if (err != 0) {
-                    continue;
-                }
-            } else {
-                if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-                    (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-                }
-            }
-
-            offset &= (p_vol->bpb.bytes_per_sector - 1);
-
-            if (offset == p_vol->bpb.bytes_per_sector - 1) {
-                *p_value = (*pp_page)->p_buf[offset];
-                sector++;
-
-                if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
-                    if ((*pp_page)->option == 1) {
-                        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-                        if (err != 0) {
-                            return err;
-                        }
-                    }
-
-                    err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
-                    if (err != 0) {
-                        return err;
-                    }
-                } else {
-                    if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-                        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-                    }
-                }
-
-                *p_value += ((*pp_page)->p_buf[0] << 8);
-            } else {
-                *p_value = ((*pp_page)->p_buf[offset + 1] << 8) + (*pp_page)->p_buf[offset];
-            }
-        }
-        break;
-    } while (1);
-    if (err != 0) {
-        *p_value = -1;
-        return err;
-    }
-
-    if ((cluster & 1) != 0) {
-        *p_value >>= 4;
-    } else {
-        *p_value &= 0xFFF;
-    }
-
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_fat12.c donor; give variables real names
-s32 VFiPFFAT12_WriteFATEntryPage(struct PF_VOLUME* p_vol, u16 cluster, u16 value, struct PF_CACHE_PAGE** pp_page) {
-    s32 err;
-    u32 fat_offset;
-    u32 fat_sector;
-    u16 offset_in_sector;
-    u32 current_fat;
-    s32 result;
-
-    err = 0;
-    if (!p_vol) {
-        return 10;
-    }
-
-    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
-        return 14;
-    }
-
-    fat_offset = (u16)(cluster + (cluster >> 1));
-    fat_sector = (u16)(p_vol->bpb.active_FAT_sector + (fat_offset >> p_vol->bpb.log2_bytes_per_sector));
-    offset_in_sector = (u16)(fat_offset & (p_vol->bpb.bytes_per_sector - 1));
-
-    if ((*pp_page)->sector > fat_sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= fat_sector) {
-        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-        if (err != 0) {
-            return err;
-        }
-
-        if ((p_vol->bpb.ext_flags & 0x80) == 0) {
-            current_fat = 1;
-        } else {
-            current_fat = (p_vol->bpb.ext_flags) & 7;
-        }
-
-        do {
-            err = VFiPFCACHE_ReadFATPage(p_vol, fat_sector, pp_page);
-            if (err != 0x1000 || p_vol->p_callback == 0) {
-                goto check;
-            }
-
-            result = ((long (*)(long))p_vol->p_callback)(p_vol->last_driver_error);
-            if (result != 0) {
-                if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < p_vol->bpb.num_active_FATs) {
-                    current_fat++;
-                    fat_sector += p_vol->bpb.sectors_per_FAT;
-                } else {
-                check:;
-                    if (err != 0) {
-                        return err;
-                    }
-                }
-            }
-        } while (err != 0);
-
-    } else {
-        if (fat_sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-            (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-        }
-    }
-
-    if ((cluster & 1) != 0) {
-        (*pp_page)->p_buf[offset_in_sector] = (u8)(((*pp_page)->p_buf[offset_in_sector] & 0x0F) | ((value << 4) & 0xF0));
-        VFiPFCACHE_UpdateModifiedSector(*pp_page);
-
-        if (offset_in_sector == (u32)(p_vol->bpb.bytes_per_sector - 1)) {
-            if ((*pp_page)->sector > fat_sector + 1 || (*pp_page)->sector + p_vol->cache.fat_buff_size <= fat_sector + 1) {
-                err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-                if (err != 0) {
-                    return err;
-                }
-
-                if ((p_vol->bpb.ext_flags & 0x80) == 0) {
-                    current_fat = 1;
-                } else {
-                    current_fat = (p_vol->bpb.ext_flags) & 7;
-                }
-
-                do {
-                    err = VFiPFCACHE_ReadFATPage(p_vol, fat_sector + 1, pp_page);
-                    if (err != 0x1000 || p_vol->p_callback == 0) {
-                        goto check2;
-                    }
-
-                    result = ((long (*)(long))p_vol->p_callback)(p_vol->last_driver_error);
-                    if (result != 0) {
-                        if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < p_vol->bpb.num_active_FATs) {
-                            current_fat++;
-                            fat_sector += p_vol->bpb.sectors_per_FAT;
-                        } else {
-                        check2:;
-                            if (err != 0) {
-                                return err;
-                            }
-                        }
-                    }
-                } while (err != 0);
-
-                VFiPFCACHE_UpdateModifiedSector(*pp_page);
-            } else {
-                if (fat_sector + 1 != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-                    (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-                    VFiPFCACHE_UpdateModifiedSector(*pp_page);
-                }
-            }
-
-            (*pp_page)->p_buf[0] = (u8)(value >> 4);
-        } else {
-            (*pp_page)->p_buf[offset_in_sector + 1] = (u8)(value >> 4);
-        }
-    } else {
-        (*pp_page)->p_buf[offset_in_sector] = (u8)value;
-        VFiPFCACHE_UpdateModifiedSector(*pp_page);
-
-        if (offset_in_sector == (u32)(p_vol->bpb.bytes_per_sector - 1)) {
-            if ((*pp_page)->sector > fat_sector + 1 || (*pp_page)->sector + p_vol->cache.fat_buff_size <= fat_sector + 1) {
-                err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
-                if (err != 0) {
-                    return err;
-                }
-
-                if ((p_vol->bpb.ext_flags & 0x80) == 0) {
-                    current_fat = 1;
-                } else {
-                    current_fat = (p_vol->bpb.ext_flags) & 7;
-                }
-
-                do {
-                    err = VFiPFCACHE_ReadFATPage(p_vol, fat_sector + 1, pp_page);
-                    if (err != 0x1000 || p_vol->p_callback == 0) {
-                        goto check3;
-                    }
-
-                    result = ((long (*)(long))p_vol->p_callback)(p_vol->last_driver_error);
-                    if (result != 0) {
-                        if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < p_vol->bpb.num_active_FATs) {
-                            current_fat++;
-                            fat_sector += p_vol->bpb.sectors_per_FAT;
-                        } else {
-                        check3:;
-                            if (err != 0) {
-                                return err;
-                            }
-                        }
-                    }
-                } while (err != 0);
-
-                VFiPFCACHE_UpdateModifiedSector(*pp_page);
-            } else {
-                if (fat_sector + 1 != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
-                    (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
-                    VFiPFCACHE_UpdateModifiedSector(*pp_page);
-                }
-            }
-
-            (*pp_page)->p_buf[0] = ((*pp_page)->p_buf[0] & 0xF0) | (u8)(value >> 8);
-        } else {
-            (*pp_page)->p_buf[offset_in_sector + 1] = (u8)((value >> 8) | ((*pp_page)->p_buf[offset_in_sector + 1] & 0xF0));
-        }
-    }
-
-    return err;
-}
-
-// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
-s32 VFiPFFILE_fclose(struct PF_FILE* p_file) {
-    struct PF_VOLUME* p_vol;
-    s32 err;
-
-    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-
-    if (VFiPFDRV_IsWProtected(p_vol) && p_file->open_mode != 2) {
-        return 11;
-    }
-
-    if (!p_file || !p_file->p_sfd || (p_file->stat & 1) == 0 || (p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-
-    if ((p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-    p_vol->cache.signature = p_file;
-
-    if (p_file->p_sfd->num_handlers - 1 <= 0 && (p_file->p_sfd->dir_entry.attr & 0x19) == 0 && !VFiPFDRV_IsWProtected(p_vol) && ((p_file->p_sfd->stat & 4) || (p_vol->file_config & 1) != 1)) {
-        err = VFiPFENT_updateEntry(&p_file->p_sfd->dir_entry, 1);
-    }
-
-    if (p_file->lock_count > 0) {
-        if (p_file->p_sfd->lock.mode & 1) {
-            p_file->p_sfd->lock.count -= p_file->lock_count;
-            p_file->lock_count = 0;
-            if (p_file->p_sfd->lock.count == 0) {
-                VFiPF_UnLockFile(p_file);
-            }
-            p_file->p_sfd->lock.mode &= ~3;
-        } else if (p_file->p_sfd->lock.owner != p_file) {
-            err = 25;
-        } else {
-            p_file->p_sfd->lock.count = 0;
-            p_file->lock_count = 0;
-            p_file->p_sfd->lock.owner = NULL;
-            VFiPF_UnLockFile(p_file);
-            p_file->p_sfd->lock.mode &= ~3;
-        }
-    }
-
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_file->p_sfd->ffd.p_vol->last_error = err;
-        p_file->last_error = err;
-    } else {
-        if (p_vol->cache.mode & 2) {
-            err = VFiPFCACHE_FlushFATCache(p_vol);
-            if (err) {
-                lbl_8053B248.last_error = err;
-                p_file->p_sfd->ffd.p_vol->last_error = err;
-                p_file->last_error = err;
-            } else {
-                err = VFiPFCACHE_FlushDataCacheSpecific(p_vol, p_file);
-                if (err) {
-                    lbl_8053B248.last_error = err;
-                    p_file->p_sfd->ffd.p_vol->last_error = err;
-                    p_file->last_error = err;
-                }
-            }
-        }
-        if (err == 0) {
-            VFiPFFILE_ReleaseSFD(p_file->p_sfd);
-            VFiPFFILE_ReleaseUFD(p_file);
-            p_vol->num_opened_files--;
-        }
-    }
-
-    p_vol->cache.signature = NULL;
-    return err;
-}
-
-#define VFiPFFAT_AllocateChain VFiPFFAT_AllocateChain_inl
 // TODO: clean up - inline helper adapted from the ogws pf_fat.c donor (static + inlined in retail)
 static inline s32 VFiPFFAT_AllocateChain_inl(PF_FFD* p_ffd, u32 chain_len, u32 chain_index, u32* p_chain_start, u32* p_last_allocated) {
     s32 err;
@@ -5798,121 +598,6 @@ static inline s32 VFiPFFAT_AllocateChain_inl(PF_FFD* p_ffd, u32 chain_len, u32 c
     }
     return 0;
 }
-
-// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
-s32 VFiPFFAT_GetClusterInChain(struct PF_FFD* p_ffd, u32 chain_index, u32 mode, u32 num_cluster, u32* locate_start, u32* locate_end) {
-    s32 err;
-    u32 bad;
-    u32 eoc1;
-    u32 current_cluster;
-    u32 next_cluster;
-    u32 trace_cnt;
-    u32 append_cnt;
-    u32 search_index;
-    u32* p_chain_start;
-    u32 chain_start;
-    u32 check_use;
-    struct PF_CACHE_PAGE* p_page;
-
-    p_page = 0;
-    bad = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].bad;
-    eoc1 = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc1;
-    *locate_end = -1;
-    *locate_start = -1;
-
-    if (p_ffd->last_access_cluster.chain_index != 0 && p_ffd->last_access_cluster.chain_index <= chain_index) {
-        chain_start = p_ffd->last_access_cluster.cluster;
-        p_chain_start = &chain_start;
-        trace_cnt = chain_index - p_ffd->last_access_cluster.chain_index;
-        search_index = p_ffd->last_access_cluster.chain_index + 1;
-    } else {
-        p_chain_start = p_ffd->p_start_cluster;
-        trace_cnt = chain_index;
-        search_index = 1;
-    }
-
-    current_cluster = *p_chain_start;
-    next_cluster = *p_chain_start;
-
-    if (mode == 2) {
-        if (trace_cnt != 0 && num_cluster != 0) {
-            trace_cnt += num_cluster - 1;
-        } else {
-            trace_cnt = num_cluster;
-        }
-        append_cnt = trace_cnt;
-        if (p_ffd->last_cluster.num_last_cluster != 0) {
-            trace_cnt = 0;
-            append_cnt = p_ffd->last_cluster.max_chain_index + num_cluster - chain_index;
-            current_cluster = p_ffd->last_cluster.num_last_cluster;
-            next_cluster = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2;
-            search_index = p_ffd->last_cluster.max_chain_index + 1;
-        }
-    } else {
-        if (mode == 1 && current_cluster == 0) {
-            trace_cnt++;
-        }
-        append_cnt = trace_cnt;
-    }
-
-    if (trace_cnt != 0) {
-        err = VFiPFFAT_ReadFATSector(p_ffd->p_vol, &p_page, current_cluster);
-        if (err) {
-            return err;
-        }
-        p_page->option = 0;
-        check_use = 1;
-
-        while (trace_cnt-- != 0 && current_cluster < bad) {
-            if (current_cluster != 0) {
-                err = VFiPFFAT_ReadClusterPage(p_ffd, current_cluster, search_index, &next_cluster, &check_use, &p_page);
-                if (err != 0 && next_cluster != (u32)-1) {
-                    return err;
-                }
-            } else {
-                search_index--;
-                next_cluster = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2;
-            }
-
-            if ((next_cluster < 2 || next_cluster >= (p_ffd->p_vol->bpb.num_clusters + 2)) && next_cluster < eoc1) {
-                return 14;
-            }
-
-            if (mode != 0 && next_cluster >= eoc1) {
-                break;
-            }
-
-            current_cluster = next_cluster;
-            search_index++;
-        }
-        append_cnt = trace_cnt;
-    }
-
-    if (mode != 0 && next_cluster >= eoc1) {
-        *locate_start = 0;
-        err = VFiPFFAT_AllocateChain(p_ffd, append_cnt + 1, search_index, locate_start, &next_cluster);
-        if (err) {
-            return err;
-        }
-        if (next_cluster == -1) {
-            return 6;
-        }
-        if (*p_chain_start == 0) {
-            *p_chain_start = *locate_start;
-        } else {
-            err = VFiPFFAT_WriteCluster(p_ffd, current_cluster, search_index - 1, *locate_start, 1);
-            if (err) {
-                return err;
-            }
-        }
-        current_cluster = next_cluster;
-    }
-
-    *locate_end = current_cluster;
-    return 0;
-}
-
-#define VFiPFFAT_UpdateFATEntry VFiPFFAT_UpdateFATEntry_inl
 // TODO: clean up - inline helper adapted from the ogws pf_fat.c donor (static + inlined in retail)
 static inline s32 VFiPFFAT_UpdateFATEntry_inl(struct PF_VOLUME* p_vol, struct PF_CACHE_PAGE* p_page) {
     s32 err;
@@ -5923,8 +608,6 @@ static inline s32 VFiPFFAT_UpdateFATEntry_inl(struct PF_VOLUME* p_vol, struct PF
     }
     return err;
 }
-
-#define VFiPFFAT_RefreshFSINFO VFiPFFAT_RefreshFSINFO_inl
 // TODO: clean up - inline helper adapted from the ogws pf_fat.c donor (static + inlined in retail)
 static inline s32 VFiPFFAT_RefreshFSINFO_inl(PF_VOLUME* p_vol) {
     s32 err;
@@ -5940,94 +623,6 @@ static inline s32 VFiPFFAT_RefreshFSINFO_inl(PF_VOLUME* p_vol) {
     }
     return err;
 }
-
-// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
-s32 VFiPFFAT_DoAllocateChain(struct PF_FFD* p_ffd, u32 chain_len, u32 chain_index, u32* p_chain_start, u32* p_last_allocated) {
-    struct PF_VOLUME* p_vol;
-    u32 eoc2;
-    enum FatType fat_type;
-    u32 first_allocated_cluster;
-    u32 last_allocated_cluster;
-    u32 start_cluster;
-    s32 err;
-    struct PF_CACHE_PAGE* p_page;
-
-    s32 i;
-
-    p_vol = p_ffd->p_vol;
-    fat_type = p_vol->bpb.fat_type;
-    eoc2 = lbl_804169B0[fat_type].eoc2;
-    *p_chain_start = -1;
-    *p_last_allocated = -1;
-    last_allocated_cluster = -1;
-
-    err = VFiPFFAT_SearchForNumFreeClusters(p_vol, p_vol->last_free_cluster, -1, chain_len, &first_allocated_cluster, &last_allocated_cluster);
-    if (err) {
-        return err;
-    }
-    if (first_allocated_cluster == -1) {
-        return 0;
-    }
-
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, first_allocated_cluster);
-    if (err) {
-        return err;
-    }
-
-    p_page->option = 0;
-    for (i = first_allocated_cluster; i < last_allocated_cluster; i++) {
-        err = VFiPFFAT_WriteClusterPage(p_ffd, i, chain_index, i + 1, 1, &p_page);
-        if (err) {
-            return err;
-        }
-        if ((p_vol->fsi_flag & 4) && p_vol->num_free_clusters != -1 && p_vol->num_free_clusters != 0) {
-            if (p_vol->bpb.fat_type != FAT_32 || last_allocated_cluster != p_vol->bpb.root_dir_cluster) {
-                p_vol->num_free_clusters--;
-            }
-        }
-        if (*p_chain_start == -1) {
-            *p_chain_start = i;
-        }
-        *p_last_allocated = i;
-        chain_index++;
-    }
-
-    if (last_allocated_cluster != -1) {
-        err = VFiPFFAT_WriteClusterPage(p_ffd, last_allocated_cluster, chain_index, eoc2, 1, &p_page);
-        if (err) {
-            return err;
-        }
-        if (*p_chain_start == -1) {
-            *p_chain_start = i;
-        }
-        *p_last_allocated = i;
-        if (p_vol->num_free_clusters != -1 && p_vol->num_free_clusters != 0) {
-            if (p_vol->bpb.fat_type != FAT_32 || last_allocated_cluster != p_vol->bpb.root_dir_cluster) {
-                p_vol->num_free_clusters--;
-            }
-        }
-    }
-
-    p_vol->last_free_cluster = last_allocated_cluster + 1;
-    p_ffd->last_cluster.num_last_cluster = last_allocated_cluster;
-    p_ffd->last_cluster.max_chain_index = chain_index;
-    *p_last_allocated = last_allocated_cluster;
-
-    err = VFiPFFAT_UpdateFATEntry(p_vol, p_page);
-    if (err != 0) {
-        return err;
-    }
-
-    if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
-        if (VFiPFFAT_RefreshFSINFO(p_vol)) {
-            p_vol->num_free_clusters = -1;
-            p_vol->fsi_flag &= ~4;
-        }
-    }
-    return 0;
-}
-
-#define VFiPFPATH_UNI_ConvertFWchar VFiPFPATH_UNI_ConvertFWchar_inl
 // TODO: clean up - inline helper adapted from the ogws pf_path.c donor (static + inlined in retail)
 static inline u32 VFiPFPATH_UNI_ConvertFWchar_inl(u16 src, u16* dst) {
     if (0xFF41 <= src && src <= 0xFF5A) {
@@ -6037,171 +632,16 @@ static inline u32 VFiPFPATH_UNI_ConvertFWchar_inl(u16 src, u16* dst) {
         return 0;
     }
 }
-
-#define VFiPFPATH_OEM_ConvertFWchar VFiPFPATH_OEM_ConvertFWchar_inl
 // TODO: clean up - inline helper adapted from the ogws pf_path.c donor (static + inlined in retail)
 static inline u32 VFiPFPATH_OEM_ConvertFWchar_inl(const s8* src, u16* dst) {
     lbl_8053B248.codeset.oem2unicode(src, dst);
-    if (VFiPFPATH_UNI_ConvertFWchar(*dst, dst) == 1) {
+    if (VFiPFPATH_UNI_ConvertFWchar_inl(*dst, dst) == 1) {
         lbl_8053B248.codeset.unicode2oem(dst, (s8*)dst);
         *dst = (u16)(*dst);
         return 1;
     }
     return 0;
 }
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-u16 VFiPFPATH_GetNextCharOfPattern(struct PF_STR* p_pattern, u32 is_long_name) {
-    u16 twc;
-    u16 wc;
-    u16 tmp_wc;
-    s8 pattern[3];
-
-    if (p_pattern->code_mode == 1) {
-        pattern[0] = *p_pattern->p_head++;
-        pattern[1] = 0;
-
-        if (pattern[0] == 0 || p_pattern->p_tail < p_pattern->p_head) {
-            return 0;
-        }
-
-        if (lbl_8053B248.codeset.is_oem_mb_char(pattern[0], 1) != 0) {
-            pattern[1] = *p_pattern->p_head++;
-            twc = ((u8)pattern[0] << 8) + (u8)pattern[1];
-        } else {
-            twc = pattern[0];
-        }
-
-        if (is_long_name != 0) {
-            lbl_8053B248.codeset.oem2unicode(pattern, &twc);
-        }
-    } else {
-        pattern[0] = *(u16*)p_pattern->p_head;
-        pattern[1] = (s8)((*(u16*)p_pattern->p_head) >> 8);
-        p_pattern->p_head += 2;
-        pattern[2] = 0;
-
-        if ((pattern[0] == 0 && pattern[1] == 0) || p_pattern->p_tail < p_pattern->p_head) {
-            return 0;
-        }
-
-        twc = ((u8)pattern[1] << 8) + (u8)pattern[0];
-
-        if (is_long_name == 0) {
-            lbl_8053B248.codeset.unicode2oem(&twc, (s8*)&wc);
-            if (lbl_8053B248.codeset.is_oem_mb_char(wc >> 8, 1) != 0) {
-                twc = wc;
-            } else {
-                twc = pattern[0];
-            }
-        }
-    }
-
-    twc = (twc >= 0x61 && twc <= 0x7A) ? twc - 0x20 : twc;
-
-    if (is_long_name != 0) {
-        if (VFiPFPATH_UNI_ConvertFWchar(twc, &tmp_wc) == 1) {
-            twc = tmp_wc;
-        }
-    } else {
-        if (VFiPFPATH_OEM_ConvertFWchar((const s8*)&twc, &tmp_wc) == 1) {
-            twc = tmp_wc;
-        }
-    }
-
-    return twc;
-}
-
-// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
-s32 VFiPFENT_getEntry(struct PF_DIR_ENT* p_ent, struct PF_ENT_ITER* p_iter, struct PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* logical_index) {
-    s32 err;
-    s32 is_match;
-    u32 is_valid;
-    u8 attr;
-    s32 lengthName;
-    s8 filename[13];
-
-    attr = p_iter->buf[11];
-    is_valid = attr & 0xF;
-
-    if ((s32)is_valid == 0xF) {
-        is_match = 1;
-    } else {
-        if (VFiPFENT_compareAttr(attr, attr_required, attr_unwanted) == 0) {
-            is_match = 1;
-        } else {
-            if ((attr & 8) != 0) {
-                p_ent->num_entry_LFNs = 0;
-                p_ent->long_name[0] = 0;
-            }
-
-            VFiPFPATH_getShortName((s8*)p_ent->short_name, p_iter->buf, p_iter->buf[11]);
-            if (p_ent->short_name[0] == 5) {
-                p_ent->short_name[0] = 0xE5;
-            }
-
-            is_match = VFiPFENT_compareEntryName(p_ent, p_pattern, attr);
-
-            if (is_match == 1) {
-                (*logical_index)++;
-            }
-        }
-    }
-
-    if (is_match == 1) {
-        if ((s32)is_valid == 0xF) {
-            if (VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf) != 0) {
-                p_ent->num_entry_LFNs = 0;
-                p_ent->long_name[0] = 0;
-            }
-        } else {
-            p_ent->num_entry_LFNs = 0;
-            p_ent->long_name[0] = 0;
-        }
-        return -1;
-    }
-
-    if (p_ent->num_entry_LFNs == 0 && (p_iter->buf[12] & 0x18) != 0) {
-        u16 i;
-        u8 sum;
-        u8 sum_buf[16];
-
-        VFiPFPATH_getLongNameformShortName((s8*)p_ent->short_name, filename, p_iter->buf[12]);
-        lengthName = VFiPFPATH_transformInUnicode((u16*)p_ent->long_name, filename);
-
-        p_ent->num_entry_LFNs = (lengthName / 13) + (lengthName % 13 != 0);
-
-        VFiPFPATH_putShortName(sum_buf, (s8*)p_ent->short_name, 0);
-        sum = 0;
-        for (i = 0; i < 11; i++) {
-            sum = (sum >> 1) + ((sum & 1) ? 0x80 : 0) + sum_buf[i];
-        }
-        p_ent->check_sum = sum;
-        p_ent->ordinal = 1;
-    }
-
-    p_ent->attr = p_iter->buf[11];
-    p_ent->small_letter_flag = p_iter->buf[12];
-    p_ent->create_time_ms = p_iter->buf[13];
-    p_ent->create_time = SWAP16(*(u16*)&p_iter->buf[14]);
-    p_ent->create_date = SWAP16(*(u16*)&p_iter->buf[16]);
-    p_ent->access_date = SWAP16(*(u16*)&p_iter->buf[18]);
-    p_ent->modify_time = SWAP16(*(u16*)&p_iter->buf[22]);
-    p_ent->modify_date = SWAP16(*(u16*)&p_iter->buf[24]);
-    p_ent->file_size = SWAP32(*(u32*)&p_iter->buf[28]);
-
-    p_ent->start_cluster = ((SWAP16(*(u16*)&p_iter->buf[20])) << 16) | ((u16)(SWAP16(*(u16*)&p_iter->buf[26])));
-
-    p_ent->entry_sector = p_iter->sector;
-    p_ent->entry_offset = p_iter->offset;
-
-    if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
-        p_ent->start_cluster = 1;
-    }
-    return 0;
-}
-
-#define VFiPFFAT_ReadFATEntryPage VFiPFFAT_ReadFATEntryPage_inl
 // TODO: clean up - inline helper adapted from the ogws pf_fat.c donor (static + inlined in retail)
 static inline s32 VFiPFFAT_ReadFATEntryPage_inl(struct PF_VOLUME* p_vol, u32 cluster, u32* p_value, struct PF_CACHE_PAGE** p_page) {
     s32 err;
@@ -6219,130 +659,6 @@ static inline s32 VFiPFFAT_ReadFATEntryPage_inl(struct PF_VOLUME* p_vol, u32 clu
     }
     return err;
 }
-
-// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
-s32 VFiPFFAT_FreeChain(struct PF_FFD* p_ffd, u32 start_cluster, u32 chain_index, u32 size) {
-    s32 err;
-    struct PF_VOLUME* p_vol;
-    u32 eoc1;
-    u32 next_cluster;
-    u32 file_size;
-    u32 clst_size;
-    struct PF_CACHE_PAGE* p_page;
-    u32 sector;
-
-    u32 current_cluster;
-    u32 save_start_cluster;
-    u32 save_num_clusters;
-
-    p_vol = p_ffd->p_vol;
-    if (p_vol == NULL) {
-        return 10;
-    }
-    if ((start_cluster < 2 || start_cluster >= p_vol->bpb.num_clusters + 2) && start_cluster != 0) {
-        return 14;
-    }
-    if (start_cluster == 0) {
-        return 0;
-    }
-
-    eoc1 = lbl_804169B0[p_vol->bpb.fat_type].eoc1;
-    if (size != 0) {
-        file_size = size;
-        clst_size = p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
-    } else {
-        return 0;
-    }
-
-    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_cluster);
-    if (err) {
-        return err;
-    }
-    p_page->option = 1;
-
-    current_cluster = start_cluster;
-    next_cluster = start_cluster;
-    save_start_cluster = start_cluster;
-    save_num_clusters = 1;
-
-    while (current_cluster < eoc1) {
-        if (size != 0 && file_size == 0) {
-            break;
-        }
-        sector = p_page->sector;
-        err = VFiPFFAT_ReadFATEntryPage(p_vol, current_cluster, &next_cluster, &p_page);
-        if (err) {
-            return err;
-        }
-        if (next_cluster == 0) {
-            err = VFiPFFAT_UpdateFATEntry(p_vol, p_page);
-            if (err) {
-                return err;
-            }
-            return 0;
-        }
-
-        if (sector != p_page->sector) {
-            err = VFiPFFAT_ReadFATSector(p_vol, &p_page, current_cluster);
-            if (err) {
-                return err;
-            }
-        }
-
-        if (chain_index != 0xFFFFFFFF) {
-            err = VFiPFFAT_WriteClusterPage(p_ffd, current_cluster, chain_index, 0, 1, &p_page);
-            chain_index++;
-        } else {
-            // err = VFiPFFAT_WriteFATEntryPage(p_vol, current_cluster, 0, &p_page);
-            switch (p_vol->bpb.fat_type) {
-                case FAT_12:
-                    err = VFiPFFAT12_WriteFATEntryPage(p_vol, (u16)current_cluster, 0, &p_page);
-                    break;
-                case FAT_16:
-                    err = VFiPFFAT16_WriteFATEntryPage(p_vol, current_cluster, 0, &p_page);
-                    break;
-                case FAT_32:
-                    err = VFiPFFAT32_WriteFATEntryPage(p_vol, current_cluster, 0, &p_page);
-                    break;
-                default:
-                    err = 15;
-                    break;
-            }
-        }
-        if (err) {
-            return err;
-        }
-        save_start_cluster = next_cluster;
-        save_num_clusters = 1;
-
-        if (size != 0 && file_size != 0) {
-            if (clst_size >= file_size) {
-                file_size = 0;
-            } else {
-                file_size -= clst_size;
-            }
-        }
-        if (p_vol->num_free_clusters != -1) {
-            p_vol->num_free_clusters++;
-        }
-        current_cluster = next_cluster;
-    }
-
-    err = VFiPFFAT_UpdateFATEntry(p_vol, p_page);
-    if (err) {
-        return err;
-    }
-
-    if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
-        if (VFiPFFAT_RefreshFSINFO(p_vol)) {
-            p_vol->num_free_clusters = -1;
-            p_vol->fsi_flag &= ~4;
-        }
-    }
-    return 0;
-}
-
-#define VFiPFFAT_WriteFATEntry VFiPFFAT_WriteFATEntry_inl
 // TODO: clean up - inline helper adapted from the ogws pf_fat.c donor (static + inlined in retail)
 static inline s32 VFiPFFAT_WriteFATEntry_inl(struct PF_VOLUME* p_vol, u32 cluster, u32 value) {
     switch (p_vol->bpb.fat_type) {
@@ -6366,51 +682,6 @@ static inline s32 VFiPFFAT_WriteFATEntry_inl(struct PF_VOLUME* p_vol, u32 cluste
     }
     return 15;
 }
-
-// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
-s32 VFiPFFAT_InitFATRegion(struct PF_VOLUME* p_vol) {
-    u32 sector;
-    struct PF_CACHE_PAGE* p_page;
-    s32 err;
-
-    if (p_vol == NULL) {
-        return 10;
-    }
-    if (p_vol->bpb.fat_type != FAT_12 && p_vol->bpb.fat_type != FAT_16 && p_vol->bpb.fat_type != FAT_32) {
-        return 15;
-    }
-    err = VFiPFCACHE_AllocateFATPage(p_vol, -1, &p_page);
-    if (err) {
-        return err;
-    }
-
-    VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
-    for (sector = p_vol->bpb.num_reserved_sectors; sector < p_vol->bpb.first_root_dir_sector; sector++) {
-        err = VFiPFCACHE_WriteFATSectorAndFreeIfNeeded(p_vol, p_page->p_buf, sector);
-        if (err) {
-            VFiPFCACHE_FreeFATPage(p_vol, p_page);
-            return err;
-        }
-    }
-
-    VFiPFCACHE_FreeFATPage(p_vol, p_page);
-
-    err = VFiPFFAT_WriteFATEntry(p_vol, 0, p_vol->bpb.media | lbl_804169B0[p_vol->bpb.fat_type].fat0_mask);
-    if (err) {
-        return err;
-    }
-    err = VFiPFFAT_WriteFATEntry(p_vol, 1, lbl_804169B0[p_vol->bpb.fat_type].fat1);
-    if (err) {
-        return err;
-    }
-    err = VFiPFCACHE_FlushFATCache(p_vol);
-    if (err) {
-        return err;
-    }
-    return 0;
-}
-
-#define VFiPFFILE_Cursor_SetPosition VFiPFFILE_Cursor_SetPosition_inl
 // TODO: clean up - inline helper adapted from the ogws pf_file.c donor (static + inlined in retail)
 static inline void VFiPFFILE_Cursor_SetPosition_inl(struct PF_FILE* p_file, u32 pos) {
     struct PF_VOLUME* p_vol;
@@ -6432,277 +703,15 @@ static inline void VFiPFFILE_Cursor_SetPosition_inl(struct PF_FILE* p_file, u32 
     p_file->cursor.position = pos;
     VFiPFFILE_Cursor_Recalc(p_file);
 }
-
-// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
-s32 VFiPFFILE_Cursor_ReadHeadSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
-    s32 err;
-    u32 max_readable_size;
-    u32 success_size;
-
-    *p_size_read = 0;
-    if (p_file->cursor.offset_in_sector == 0) {
-        return 0;
-    }
-
-    max_readable_size = p_vol->bpb.bytes_per_sector - p_file->cursor.offset_in_sector;
-    if (size > max_readable_size) {
-        size = max_readable_size;
-    }
-
-    if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
-        size = p_file->p_sfd->dir_entry.file_size - p_file->cursor.position;
-        if (size < max_readable_size) {
-            return 0;
-        }
-    }
-
-    if (p_file->cursor.sector == -1) {
-        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
-        if (err) {
-            return err;
-        }
-        if (p_file->cursor.sector == -1) {
-            VFiPFFILE_Cursor_SetPosition(p_file, p_file->p_sfd->dir_entry.file_size);
-            return 28;
-        }
-        if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
-            VFiPFFILE_Cursor_SetPosition(p_file, p_file->p_sfd->dir_entry.file_size);
-            return 27;
-        }
-    }
-
-    err = VFiPFSEC_ReadData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
-    if (err && success_size == 0) {
-        return err;
-    }
-    *p_size_read = success_size;
-    VFiPFFILE_Cursor_AdvanceToRead(p_file, success_size, p_file->cursor.sector);
-
-    return 0;
-}
-
-#define VFiPFFILE_Cursor_Initialize VFiPFFILE_Cursor_Initialize_inl
 // TODO: clean up - inline helper adapted from the ogws pf_file.c donor (static + inlined in retail)
 static inline void VFiPFFILE_Cursor_Initialize_inl(struct PF_FILE* p_file) {
     p_file->cursor.sector = -1;
-    VFiPFFILE_Cursor_SetPosition(p_file, 0);
+    VFiPFFILE_Cursor_SetPosition_inl(p_file, 0);
 }
-
-// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
-s32 VFiPFFILE_fseek(struct PF_FILE* p_file, s32 lOffset, s32 nOrigin) {
-    struct PF_VOLUME* p_vol;
-    s32 err;
-    u32 file_io;
-    u32 wk_offset;
-
-    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-    p_vol = (p_file == 0) ? (0) : (p_file->p_sfd->dir_entry.p_vol);
-    if (p_vol == 0) {
-        lbl_8053B248.last_error = 38;
-        return 38;
-    }
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-    if (((((!p_file) || (!p_file->p_sfd)) || ((p_file->stat & 1) == 0)) || ((p_file->p_sfd->stat & 1) == 0)) || ((p_file->p_sfd->stat & 2) == 0)) {
-        lbl_8053B248.last_error = 38;
-        p_vol->last_error = 38;
-        return 38;
-    }
-    if (((p_file->p_sfd->stat & 1) == 0) || ((p_file->p_sfd->stat & 2) == 0)) {
-        lbl_8053B248.last_error = 38;
-        p_vol->last_error = 38;
-        return 38;
-    }
-    switch (nOrigin) {
-        case 1:
-            file_io = p_file->cursor.position;
-            break;
-        case 0:
-            file_io = 0;
-            break;
-        case 2:
-            file_io = p_file->p_sfd->dir_entry.file_size;
-            break;
-        default:
-            lbl_8053B248.last_error = 10;
-            p_file->p_sfd->ffd.p_vol->last_error = 10;
-            p_file->last_error = 10;
-            return 10;
-    }
-
-    if (lOffset & 0x80000000) {
-        wk_offset = ((~lOffset) & 0x7FFFFFFF) + 1;
-        if (file_io < wk_offset) {
-            lbl_8053B248.last_error = 10;
-            p_file->p_sfd->ffd.p_vol->last_error = 10;
-            p_file->last_error = 10;
-            return 10;
-        }
-        file_io -= wk_offset;
-    } else {
-        if (((u32)lOffset) > (0xFFFFFFFF - file_io)) {
-            lbl_8053B248.last_error = 37;
-            p_file->p_sfd->ffd.p_vol->last_error = 37;
-            p_file->last_error = 37;
-            return 37;
-        }
-        file_io += lOffset;
-    }
-    VFiPFFILE_Cursor_Initialize(p_file);
-    VFiPFFILE_Cursor_SetPosition(p_file, file_io);
-    return err;
-}
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-s32 VFiPFPATH_cmpNameImpl(const s8* sName, const s8* sPattern, u32* p_is_end) {
-    s32 pw;
-    s32 nw;
-    s32 ret;
-    u16 p;
-    u16 n;
-    u16 tp;
-    u16 tn;
-
-    while (*sPattern != '\0') {
-        pw = lbl_8053B248.codeset.oem_char_width(sPattern);
-        nw = lbl_8053B248.codeset.oem_char_width(sName);
-
-        p = (pw == 1) ? (VFipf_toupper(*sPattern)) : ((u16)VFiPF_GET_LE_U16((const u8*)sPattern));
-        n = (nw == 1) ? (VFipf_toupper(*sName)) : ((u16)VFiPF_GET_LE_U16((const u8*)sName));
-
-        if (pw == 2 && VFiPFPATH_OEM_ConvertFWchar(sPattern, &tp) == 1) {
-            p = tp;
-        }
-
-        if (nw == 2 && VFiPFPATH_OEM_ConvertFWchar(sName, &tn) == 1) {
-            n = tn;
-        }
-
-        sPattern += pw;
-
-        switch (p) {
-            case '?': {
-                if (n == 0) {
-                    return 1;
-                }
-                break;
-            }
-            case '*': {
-                do {
-                    pw = lbl_8053B248.codeset.oem_char_width(sPattern);
-                    p = (pw == 1) ? (VFipf_toupper(*sPattern)) : ((u16)VFiPF_GET_LE_U16((const u8*)sPattern));
-
-                    sPattern += pw;
-
-                    if (p == '?') {
-                        if (n == 0) {
-                            return 1;
-                        }
-                        sName += nw;
-                        nw = lbl_8053B248.codeset.oem_char_width(sName);
-                        n = (nw == 1) ? (VFipf_toupper(*sName)) : ((u16)VFiPF_GET_LE_U16((const u8*)sName));
-                    }
-                } while (p == '?' || p == '*');
-
-                if (p == 0) {
-                    return 0;
-                }
-
-                while (n != 0) {
-                    sName += nw;
-                    if (n == p) {
-                        ret = VFiPFPATH_cmpNameImpl(sName, sPattern, p_is_end);
-                        if (ret == 0) {
-                            return 0;
-                        }
-                        if (*p_is_end != 0) {
-                            return ret;
-                        }
-                    }
-
-                    nw = lbl_8053B248.codeset.oem_char_width(sName);
-                    n = (nw == 1) ? (VFipf_toupper(*sName)) : ((u16)VFiPF_GET_LE_U16((const u8*)sName));
-                }
-
-                if (*sName == '\0' || *sPattern == '\0') {
-                    *p_is_end = 1;
-                }
-            }
-
-            default: {
-                if (n != p) {
-                    return 1;
-                }
-                break;
-            }
-        }
-
-        sName += nw;
-    }
-
-    return *sName != '\0';
-}
-
-#define VFiPFFILE_Cursor_MoveToEnd VFiPFFILE_Cursor_MoveToEnd_inl
 // TODO: clean up - inline helper adapted from the ogws pf_file.c donor (static + inlined in retail)
 static inline void VFiPFFILE_Cursor_MoveToEnd_inl(struct PF_FILE* p_file) {
-    VFiPFFILE_Cursor_SetPosition(p_file, p_file->p_sfd->dir_entry.file_size);
+    VFiPFFILE_Cursor_SetPosition_inl(p_file, p_file->p_sfd->dir_entry.file_size);
 }
-
-// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
-s32 VFiPFFILE_Cursor_WriteTailSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32 append_size, u32* p_size_write) {
-    s32 err;
-    u32 sector;
-    u32 success_size;
-
-    *p_size_write = 0;
-    if (size == 0) {
-        return 0;
-    }
-
-    if (size > p_vol->bpb.bytes_per_sector - p_file->cursor.offset_in_sector || size > p_vol->bpb.bytes_per_sector) {
-        return 26;
-    }
-
-    if (append_size != 0) {
-        err = VFiPFCLUSTER_AppendCluster(p_file, append_size, &size, &sector);
-        if (err) {
-            return err;
-        }
-        if (size == 0) {
-            return 0;
-        }
-        p_file->cursor.sector = sector;
-    } else if (p_file->cursor.sector == -1) {
-        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
-        if (err) {
-            return err;
-        }
-        if (p_file->cursor.sector == -1) {
-            VFiPFFILE_Cursor_MoveToEnd(p_file);
-            return 28;
-        }
-    }
-
-    err = VFiPFSEC_WriteData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
-    if (err && success_size == 0) {
-        return err;
-    }
-
-    *p_size_write = success_size;
-    VFiPFFILE_Cursor_AdvanceToWrite(p_file, success_size, p_file->cursor.sector);
-
-    return 0;
-}
-
-#define VFiPFVOL_FinalizeCurrentDir VFiPFVOL_FinalizeCurrentDir_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline s32 VFiPFVOL_FinalizeCurrentDir_inl(struct PF_VOLUME* p_vol) {
     u32 i;
@@ -6716,8 +725,6 @@ static inline s32 VFiPFVOL_FinalizeCurrentDir_inl(struct PF_VOLUME* p_vol) {
 
     return 0;
 }
-
-#define VFiPFVOL_DoUnmountVolume VFiPFVOL_DoUnmountVolume_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline s32 VFiPFVOL_DoUnmountVolume_inl(struct PF_VOLUME* p_vol, u32 mode) {
     s32 err;
@@ -6727,22 +734,18 @@ static inline s32 VFiPFVOL_DoUnmountVolume_inl(struct PF_VOLUME* p_vol, u32 mode
         return err;
     }
 
-    VFiPFVOL_FinalizeCurrentDir(p_vol);
+    VFiPFVOL_FinalizeCurrentDir_inl(p_vol);
     p_vol->flags &= ~2u;
     return 0;
 }
-
-#define VFiPFVOL_UnmountVolumeByEject VFiPFVOL_UnmountVolumeByEject_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline void VFiPFVOL_UnmountVolumeByEject_inl(struct PF_VOLUME* p_vol) {
     VFiPFFILE_FinalizeAllFiles(p_vol);
     VFiPFDIR_FinalizeAllDirs(p_vol);
     VFiPFCACHE_FreeAllCaches(p_vol);
-    VFiPFVOL_DoUnmountVolume(p_vol, 1);
+    VFiPFVOL_DoUnmountVolume_inl(p_vol, 1);
     lbl_8053B248.num_mounted_volumes--;
 }
-
-#define VFiPFVOL_p_mount VFiPFVOL_p_mount_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline s32 VFiPFVOL_p_mount_inl(struct PF_VOLUME* p_vol) {
     s32 err;
@@ -6758,8 +761,6 @@ static inline s32 VFiPFVOL_p_mount_inl(struct PF_VOLUME* p_vol) {
     }
     return 0;
 }
-
-#define VFiPFVOL_CheckMediaInsert VFiPFVOL_CheckMediaInsert_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline s32 VFiPFVOL_CheckMediaInsert_inl(struct PF_VOLUME* p_vol) {
     s32 err;
@@ -6767,9 +768,9 @@ static inline s32 VFiPFVOL_CheckMediaInsert_inl(struct PF_VOLUME* p_vol) {
     if (VFiPFDRV_IsInserted(p_vol) != 0) {
         if (VFiPFDRV_IsDetected(p_vol) != 0) {
             if ((p_vol->flags & 2) != 0) {
-                VFiPFVOL_UnmountVolumeByEject(p_vol);
+                VFiPFVOL_UnmountVolumeByEject_inl(p_vol);
             }
-            err = VFiPFVOL_p_mount(p_vol);
+            err = VFiPFVOL_p_mount_inl(p_vol);
             if (err != 0) {
                 return err;
             }
@@ -6777,15 +778,13 @@ static inline s32 VFiPFVOL_CheckMediaInsert_inl(struct PF_VOLUME* p_vol) {
     } else {
         if ((p_vol->flags & 2) != 0) {
             if (VFiPFDRV_IsDetected(p_vol) != 0) {
-                VFiPFVOL_UnmountVolumeByEject(p_vol);
+                VFiPFVOL_UnmountVolumeByEject_inl(p_vol);
             }
             p_vol->flags &= ~2;
         }
     }
     return 0;
 }
-
-#define VFiPFVOL_CheckForRead VFiPFVOL_CheckForRead_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline s32 VFiPFVOL_CheckForRead_inl(struct PF_VOLUME* p_vol) {
     s32 err;
@@ -6794,7 +793,7 @@ static inline s32 VFiPFVOL_CheckForRead_inl(struct PF_VOLUME* p_vol) {
         return 10;
     }
 
-    err = VFiPFVOL_CheckMediaInsert(p_vol);
+    err = VFiPFVOL_CheckMediaInsert_inl(p_vol);
     if (err != 0) {
         return err;
     }
@@ -6805,8 +804,6 @@ static inline s32 VFiPFVOL_CheckForRead_inl(struct PF_VOLUME* p_vol) {
 
     return 0;
 }
-
-#define VFiPFVOL_GetVolumeFromDrvChar VFiPFVOL_GetVolumeFromDrvChar_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline struct PF_VOLUME* VFiPFVOL_GetVolumeFromDrvChar_inl(s8 drv_char) {
     struct PF_VOLUME* p_vol;  // Present in DWARF but unused here.
@@ -6819,46 +816,6 @@ static inline struct PF_VOLUME* VFiPFVOL_GetVolumeFromDrvChar_inl(s8 drv_char) {
 
     return &lbl_8053B248.volumes[vol_idx];
 }
-
-// TODO: clean up - body adapted from the ogws pf_volume.c donor; give variables real names
-s32 VFiPFVOL_getdev(s8 drv_char, struct PF_DEV_INF* dev_inf) {
-    struct PF_VOLUME* p_vol;
-    s32 err;
-
-    p_vol = VFiPFVOL_GetVolumeFromDrvChar(drv_char);
-    if (p_vol == NULL) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    if (dev_inf == NULL) {
-        lbl_8053B248.last_error = 10;
-        p_vol->last_error = 10;
-        return 10;
-    }
-
-    err = VFiPFVOL_CheckForRead(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-
-    dev_inf->bps = p_vol->bpb.bytes_per_sector;
-    dev_inf->spc = p_vol->bpb.sectors_per_cluster;
-    dev_inf->cls = p_vol->bpb.num_clusters;
-
-    err = VFiPFFAT_CountFreeClusters(p_vol, &dev_inf->ecl);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return err;
-    }
-
-    return 0;
-}
-
-#define VFiPFVOL_p_attach VFiPFVOL_p_attach_inl
 // TODO: clean up - inline helper adapted from the ogws pf_volume.c donor (static + inlined in retail)
 static inline s32 VFiPFVOL_p_attach_inl(struct PF_VOLUME* p_vol, struct PF_DRV_TBL* p_drv, s16 vol_idx) {
     s32 err;
@@ -6879,94 +836,10 @@ static inline s32 VFiPFVOL_p_attach_inl(struct PF_VOLUME* p_vol, struct PF_DRV_T
     VFiPFCACHE_SetDataBufferSize(p_vol, p_drv->cache->num_data_buf_size);
     return 0;
 }
-
-// TODO: clean up - body adapted from the ogws pf_volume.c donor; give variables real names
-s32 VFiPFVOL_attach(struct PF_DRV_TBL* p_drv) {
-    s32 vol_idx;
-    struct PF_VOLUME* p_vol;
-    s32 err;
-
-    if (p_drv == NULL || p_drv->cache->num_fat_pages < 1 || p_drv->cache->num_data_pages < 2 || p_drv->cache->pages == NULL || p_drv->cache->buffers == NULL || ((u32)p_drv->cache->pages & 3) != 0 || ((u32)p_drv->cache->buffers & 3) != 0) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    if (p_drv->cache->num_fat_buf_size == 0) {
-        p_drv->cache->num_fat_buf_size = 1;
-    }
-    if (p_drv->cache->num_data_buf_size == 0) {
-        p_drv->cache->num_data_buf_size = 1;
-    }
-
-    if (p_drv->cache->num_fat_pages / p_drv->cache->num_fat_buf_size < 1) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    if (p_drv->cache->num_data_pages / p_drv->cache->num_data_buf_size < 2) {
-        lbl_8053B248.last_error = 10;
-        return 10;
-    }
-
-    p_drv->stat = 0;
-    p_drv->drive = 0;
-
-    for (vol_idx = 0; vol_idx < 26; vol_idx++) {
-        p_vol = &lbl_8053B248.volumes[vol_idx];
-        if ((p_vol->flags & 1) == 0) {
-            break;
-        }
-    }
-
-    if (vol_idx < 0 || vol_idx >= 26 || lbl_8053B248.num_attached_drives < 0 || lbl_8053B248.num_attached_drives >= 26) {
-        lbl_8053B248.last_error = 4;
-        return 4;
-    }
-
-    p_vol->num_free_clusters = -1;
-    p_vol->last_free_cluster = -1;
-
-    err = VFiPFVOL_p_attach(p_vol, p_drv, vol_idx);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        return err;
-    }
-
-    p_vol->flags |= 1;
-    p_drv->stat |= 1;
-    p_vol->drv_char = vol_idx + 'A';
-    p_drv->drive = vol_idx + 'A';
-
-    lbl_8053B248.num_attached_drives++;
-
-    err = VFiPFVOL_CheckMediaInsert(p_vol);
-    if (err != 0) {
-        lbl_8053B248.last_error = err;
-        p_vol->last_error = err;
-        return 0;
-    }
-
-    err = VFiPFDRV_IsInserted(p_vol);
-    if (err != 0) {
-        err = VFiPFVOL_p_mount(p_vol);
-        if (err != 0) {
-            lbl_8053B248.last_error = err;
-            p_vol->last_error = err;
-            return 0;
-        }
-        p_drv->stat |= 2;
-    }
-
-    return 0;
-}
-
-#define VFiPFENT_ITER_IsAtPhysicalEnd VFiPFENT_ITER_IsAtPhysicalEnd_inl
 // TODO: clean up - inline helper adapted from the ogws pf_entry_iterator.c donor (static + inlined in retail)
 static inline u32 VFiPFENT_ITER_IsAtPhysicalEnd_inl(struct PF_ENT_ITER* p_iter) {
     return p_iter->sector == 0xFFFFFFFF;
 }
-
-#define VFiPFENT_ITER_LoadEntry VFiPFENT_ITER_LoadEntry_inl
 // TODO: clean up - inline helper adapted from the ogws pf_entry_iterator.c donor (static + inlined in retail)
 static inline s32 VFiPFENT_ITER_LoadEntry_inl(struct PF_ENT_ITER* p_iter) {
     u32 success_size;
@@ -6981,8 +854,6 @@ static inline s32 VFiPFENT_ITER_LoadEntry_inl(struct PF_ENT_ITER* p_iter) {
     }
     return err;
 }
-
-#define VFiPFENT_ITER_DoMoveTo VFiPFENT_ITER_DoMoveTo_inl
 // TODO: clean up - inline helper adapted from the ogws pf_entry_iterator.c donor (static + inlined in retail)
 static inline s32 VFiPFENT_ITER_DoMoveTo_inl(struct PF_ENT_ITER* p_iter, u32 index, u32 may_allocate) {
     u32 prev_index;
@@ -6995,20 +866,18 @@ static inline s32 VFiPFENT_ITER_DoMoveTo_inl(struct PF_ENT_ITER* p_iter, u32 ind
         p_iter->index = prev_index;
         VFiPFENT_RecalcEntryIterator(p_iter, 0);
     } else {
-        err = VFiPFENT_ITER_LoadEntry(p_iter);
+        err = VFiPFENT_ITER_LoadEntry_inl(p_iter);
         // idk
         return err & ((-err | err) >> 31);
     }
     return err;
 }
-
-#define VFiPFENT_ITER_MoveTo VFiPFENT_ITER_MoveTo_inl
 // TODO: clean up - inline helper adapted from the ogws pf_entry_iterator.c donor (static + inlined in retail)
 static inline s32 VFiPFENT_ITER_MoveTo_inl(struct PF_ENT_ITER* p_iter, u32 index, u32 may_allocate) {
     s32 err;
 
-    if (p_iter->index != index || !VFiPFENT_ITER_IsAtPhysicalEnd(p_iter) || may_allocate == 0) {
-        err = VFiPFENT_ITER_DoMoveTo(p_iter, index, may_allocate);
+    if (p_iter->index != index || !VFiPFENT_ITER_IsAtPhysicalEnd_inl(p_iter) || may_allocate == 0) {
+        err = VFiPFENT_ITER_DoMoveTo_inl(p_iter, index, may_allocate);
         if (err != 0) {
             return err;
         }
@@ -7016,101 +885,10 @@ static inline s32 VFiPFENT_ITER_MoveTo_inl(struct PF_ENT_ITER* p_iter, u32 index
 
     return 0;
 }
-
-#define VFiPFENT_ITER_Advance VFiPFENT_ITER_Advance_inl
 // TODO: clean up - inline helper adapted from the ogws pf_entry_iterator.c donor (static + inlined in retail)
 static inline s32 VFiPFENT_ITER_Advance_inl(struct PF_ENT_ITER* p_iter, u32 may_allocate) {
-    return VFiPFENT_ITER_MoveTo(p_iter, p_iter->index + 1, may_allocate);
+    return VFiPFENT_ITER_MoveTo_inl(p_iter, p_iter->index + 1, may_allocate);
 }
-
-// TODO: clean up - body adapted from the ogws pf_entry_iterator.c donor; give variables real names
-s32 VFiPFENT_ITER_FindCluster(struct PF_ENT_ITER* p_iter, struct PF_DIR_ENT* p_ent, u32 cluster, u32* p_is_found) {
-    u8 attr;
-    s32 err;
-    s32 lengthName;
-    s8 filename[13];
-
-    err = 0;
-    if (p_iter == NULL || p_ent == NULL) {
-        return 0xA;
-    }
-
-    *p_is_found = 0;
-    p_ent->num_entry_LFNs = 0;
-    p_ent->ordinal = 0;
-    p_ent->check_sum = 0;
-
-    while (!VFiPFENT_ITER_IsAtLogicalEnd(p_iter)) {
-        if (err != 0) {
-            return err;
-        }
-
-        if (p_iter->buf[0] == 0xE5) {
-            p_ent->num_entry_LFNs = 0;
-            p_ent->long_name[0] = 0;
-        } else {
-            attr = p_iter->buf[11];
-            if ((attr & 0xF) == 0xF) {
-                err = VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf);
-                if (err != 0) {
-                    p_ent->num_entry_LFNs = 0;
-                    p_ent->long_name[0] = 0;
-                }
-            } else if ((attr & 0x8) != 0) {
-                p_ent->num_entry_LFNs = 0;
-                p_ent->long_name[0] = 0;
-            } else if ((attr & 0x10) == 0) {
-                p_ent->num_entry_LFNs = 0;
-                p_ent->long_name[0] = 0;
-            } else {
-                if (cluster != ((((((u32)((u16*)p_iter->buf)[10] >> 8) & 0xFF) | (((u32)((u16*)p_iter->buf)[10] << 8) & 0xFF00)) << 16) | ((((u32)((u16*)p_iter->buf)[13] << 8) & 0xFF00) | (((u32)((u16*)p_iter->buf)[13] >> 8) & 0xFF)))) {
-                    p_ent->num_entry_LFNs = 0;
-                    p_ent->long_name[0] = 0;
-                } else {
-                    *p_is_found = 1;
-                    VFiPFENT_LoadShortNameFromBuf(p_ent, p_iter->buf);
-
-                    if (p_ent->num_entry_LFNs != 0 && p_ent->ordinal == 1 && p_ent->check_sum == VFiPFENT_CalcCheckSum(p_ent)) {
-                        VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
-                        p_ent->entry_sector = p_iter->sector;
-                        p_ent->entry_offset = p_iter->offset;
-                        p_ent->p_vol = p_iter->ffd.p_vol;
-
-                        if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster != cluster) {
-                            p_ent->num_entry_LFNs = 0;
-                            p_ent->long_name[0] = 0;
-                            goto next_entry;
-                        }
-                        if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
-                            p_ent->start_cluster = 1;
-                        }
-                    }
-
-                    if ((p_iter->buf[12] & 0x18) != 0) {
-                        VFiPFPATH_getLongNameformShortName(p_ent->short_name, filename, p_iter->buf[12]);
-                        lengthName = VFiPFPATH_transformInUnicode(p_ent->long_name, filename);
-                        p_ent->num_entry_LFNs = (lengthName / 13) + ((lengthName % 13) != 0);
-                        p_ent->check_sum = VFiPFENT_CalcCheckSum(p_ent);
-                        p_ent->ordinal = 1;
-                    }
-
-                    VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
-                    p_ent->entry_sector = p_iter->sector;
-                    p_ent->entry_offset = p_iter->offset;
-                    p_ent->p_vol = p_iter->ffd.p_vol;
-
-                    return 0;
-                }
-            }
-        }
-    next_entry:
-        err = VFiPFENT_ITER_Advance(p_iter, 0);
-    }
-
-    return 0;
-}
-
-#define VFiPFENT_ITER_IteratorInitialize VFiPFENT_ITER_IteratorInitialize_inl
 // TODO: clean up - inline helper adapted from the ogws pf_entry_iterator.c donor (static + inlined in retail)
 static inline s32 VFiPFENT_ITER_IteratorInitialize_inl(struct PF_ENT_ITER* p_iter, u32 index_start_from) {
     s32 err;
@@ -7122,256 +900,9 @@ static inline s32 VFiPFENT_ITER_IteratorInitialize_inl(struct PF_ENT_ITER* p_ite
     p_iter->log2_entries_per_sector = p_iter->ffd.p_vol->bpb.log2_bytes_per_sector - 5;
     p_iter->offset_mask = (1 << p_iter->log2_entries_per_sector) - 1;
     p_iter->file_sector_index = 0xFFFFFFFF;
-    err = VFiPFENT_ITER_DoMoveTo(p_iter, index_start_from, 0);
+    err = VFiPFENT_ITER_DoMoveTo_inl(p_iter, index_start_from, 0);
     return err;
 }
-
-// TODO: clean up - body adapted from the ogws pf_entry_iterator.c donor; give variables real names
-s32 VFiPFENT_ITER_DoFindEntry(struct PF_ENT_ITER* p_iter, struct PF_DIR_ENT* p_ent, struct PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_is_found, u32 is_skip) {
-    u8 attr;
-    s32 err;
-    s32 lengthName;
-    s8 filename[13];
-    u32 index_search_from;
-    u32 is_extsfn;
-
-    err = 0;
-    *p_is_found = 0;
-    is_extsfn = 0;
-
-    if (*p_iter->ffd.p_start_cluster == 1 && (VFiPFSTR_StrNCmp(p_pattern, (const s8*)"..\\", 1, 0, 3) == 0 || VFiPFSTR_StrNCmp(p_pattern, (const s8*)"../", 1, 0, 3) == 0 || VFiPFSTR_StrCmp(p_pattern, (const s8*)"..") == 0)) {
-        return 2;
-    } else {
-        if (VFiPFSTR_StrNCmp(p_pattern, (const s8*)".\\", 1, 0, 2) == 0 || VFiPFSTR_StrCmp(p_pattern, (const s8*)".") == 0) {
-            if (is_skip == 0 && (*p_iter->ffd.p_start_cluster == 1 || (p_iter->ffd.p_vol->bpb.fat_type == FAT_32 && *p_iter->ffd.p_start_cluster == p_iter->ffd.p_vol->bpb.root_dir_cluster))) {
-                err = VFiPFENT_GetRootDir(p_iter->p_vol, p_ent);
-                if (err != 0) {
-                    return err;
-                }
-                is_skip = 1;
-            }
-            if (is_skip == 1) {
-                *p_is_found = 1;
-                return 0;
-            }
-        }
-
-        p_ent->num_entry_LFNs = 0;
-        p_ent->ordinal = 0;
-        p_ent->check_sum = 0;
-        p_ent->long_name[0] = 0;
-
-        if ((lbl_8053B248.setting & 2) == 2) {
-            is_extsfn = VFiPFPATH_GetExtShortNameIndex(p_pattern, &index_search_from);
-        }
-
-        if (is_extsfn == 1) {
-            err = VFiPFENT_ITER_IteratorInitialize(p_iter, index_search_from - 1);
-
-            while (1) {
-                if (err) {
-                    return err;
-                }
-
-                attr = p_iter->buf[11];
-                if ((attr & 0xF) == 0xF) {
-                    err = VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf);
-                    if (err != 0) {
-                        p_ent->num_entry_LFNs = 0;
-                        p_ent->long_name[0] = 0;
-                        goto retreat;
-                    }
-                    if ((p_iter->buf[0] & 0x40) == 0) {
-                        goto retreat;
-                    }
-                } else {
-                    return 0;
-                }
-
-                err = VFiPFENT_ITER_IteratorInitialize(p_iter, index_search_from);
-                if (err != 0) {
-                    return err;
-                }
-
-                attr = p_iter->buf[11];
-                if (attr == 0) {
-                    attr = 0x40;
-                }
-
-                if ((attr_required & 0x80) != 0) {
-                    attr_required &= 0x7F;
-                    attr_unwanted &= 0x7F;
-                    if ((attr_required != 0 && attr_required != (attr_required & attr)) || (attr_unwanted != 0 && attr_unwanted == (attr_unwanted & attr))) {
-                        err = -1;
-                    }
-                } else {
-                    if (attr_required != 0x7F && attr != attr_required && ((attr & attr_required) == 0 || (attr & attr_unwanted) != 0)) {
-                        err = -1;
-                    }
-                }
-
-                if (err == -1) {
-                    return 0;
-                } else if ((attr & 8) != 0) {
-                    return 3;
-                } else {
-                    VFiPFENT_LoadShortNameFromBuf(p_ent, p_iter->buf);
-                    if (!VFiPFPATH_MatchFileNameWithPattern(p_ent->short_name, p_pattern, 0)) {
-                        break;
-                    }
-                    VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
-                    p_ent->entry_sector = p_iter->sector;
-                    p_ent->entry_offset = p_iter->offset;
-                    p_ent->p_vol = p_iter->ffd.p_vol;
-
-                    if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
-                        p_ent->start_cluster = 1;
-                    }
-                    *p_is_found = 1;
-                    return 0;
-                }
-
-            retreat:
-                err = VFiPFENT_ITER_Retreat(p_iter, 0);
-            }
-        } else {
-            while (!VFiPFENT_ITER_IsAtLogicalEnd(p_iter)) {
-                if (err != 0) {
-                    return err;
-                }
-                if (p_iter->buf[0] == 0) {
-                    break;
-                }
-                if (p_iter->buf[0] == 0xE5) {
-                    p_ent->num_entry_LFNs = 0;
-                    p_ent->long_name[0] = 0;
-                } else {
-                    attr = p_iter->buf[11];
-                    if ((attr & 0xF) == 0xF) {
-                        if (VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf) != 0) {
-                            p_ent->num_entry_LFNs = 0;
-                            p_ent->long_name[0] = 0;
-                        }
-                    } else {
-                        if (attr == 0) {
-                            attr = 0x40;
-                        }
-
-                        if ((attr_required & 0x80) != 0) {
-                            attr_required &= 0x7F;
-                            attr_unwanted &= 0x7F;
-                            if ((attr_required != 0 && attr_required != (attr_required & attr)) || (attr_unwanted != 0 && attr_unwanted == (attr_unwanted & attr))) {
-                                err = -1;
-                            }
-                        } else {
-                            if (attr_required != 0x7F && attr != attr_required && ((attr & attr_required) == 0 || (attr & attr_unwanted) != 0)) {
-                                err = -1;
-                            }
-                        }
-
-                        if (err == -1) {
-                            p_ent->num_entry_LFNs = 0;
-                            p_ent->long_name[0] = 0;
-                        } else {
-                            if ((attr & 8) != 0) {
-                                p_ent->num_entry_LFNs = 0;
-                                p_ent->long_name[0] = 0;
-                            }
-                            VFiPFENT_LoadShortNameFromBuf(p_ent, p_iter->buf);
-
-                            if (p_ent->num_entry_LFNs != 0 && p_ent->ordinal == 1 && p_ent->check_sum == VFiPFENT_CalcCheckSum(p_ent) && (err = VFiPFPATH_MatchFileNameWithPattern((const s8*)p_ent->long_name, p_pattern, 1)) != 0) {
-                                VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
-                                p_ent->entry_sector = p_iter->sector;
-                                p_ent->entry_offset = p_iter->offset;
-                                p_ent->p_vol = p_iter->ffd.p_vol;
-
-                                if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
-                                    p_ent->start_cluster = 1;
-                                }
-                                *p_is_found = 1;
-                                return 0;
-                            }
-
-                            err = VFiPFPATH_MatchFileNameWithPattern(p_ent->short_name, p_pattern, 0);
-                            if (err != 0) {
-                                if ((p_iter->buf[12] & 0x18) != 0) {
-                                    VFiPFPATH_getLongNameformShortName(p_ent->short_name, filename, p_iter->buf[12]);
-                                    lengthName = VFiPFPATH_transformInUnicode(p_ent->long_name, filename);
-                                    p_ent->num_entry_LFNs = (lengthName / 13) + ((lengthName % 13) != 0);
-                                    p_ent->check_sum = VFiPFENT_CalcCheckSum(p_ent);
-                                    p_ent->ordinal = 1;
-                                }
-                                VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
-                                p_ent->entry_sector = p_iter->sector;
-                                p_ent->entry_offset = p_iter->offset;
-                                p_ent->p_vol = p_iter->ffd.p_vol;
-
-                                if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
-                                    p_ent->start_cluster = 1;
-                                }
-                                *p_is_found = 1;
-                                return 0;
-                            }
-
-                            p_ent->num_entry_LFNs = 0;
-                            p_ent->long_name[0] = 0;
-                        }
-                    }
-                }
-                err = VFiPFENT_ITER_Advance(p_iter, 0);
-            }
-        }
-    }
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_entry_iterator.c donor; give variables real names
-s32 VFiPFENT_ITER_Retreat(struct PF_ENT_ITER* p_iter, u32 may_allocate) {
-    u32 before_cluster;
-    u32 cur_cluster;
-    s32 err;
-
-    if (p_iter == NULL) {
-        return 0xA;
-    }
-    if (p_iter->index == 0) {
-        return 0;
-    }
-    if (p_iter->file_sector_index != (p_iter->index - 1) >> p_iter->log2_entries_per_sector) {
-        cur_cluster = ((p_iter->sector - p_iter->p_vol->bpb.first_data_sector) >> p_iter->p_vol->bpb.log2_sectors_per_cluster) + 2;
-        if ((p_iter->file_sector_index % p_iter->p_vol->bpb.sectors_per_cluster == 0) || p_iter->p_vol->bpb.sectors_per_cluster == 1) {
-            if (p_iter->p_vol->bpb.fat_type == FAT_32 || (*p_iter->ffd.p_start_cluster > 1 && p_iter->p_vol->bpb.first_data_sector <= p_iter->sector)) {
-                err = VFiPFFAT_GetBeforeChain(p_iter->p_vol, cur_cluster, cur_cluster, &before_cluster);
-                if (err != 0) {
-                    return err;
-                }
-                if (before_cluster == 0xFFFFFFFF) {
-                    return 0xE;
-                }
-            } else {
-                before_cluster = *p_iter->ffd.p_start_cluster;
-            }
-        } else {
-            before_cluster = cur_cluster;
-        }
-
-        p_iter->index--;
-        p_iter->file_sector_index--;
-
-        if (p_iter->p_vol->bpb.fat_type == FAT_32 || (*p_iter->ffd.p_start_cluster > 1 && p_iter->p_vol->bpb.first_data_sector <= p_iter->sector)) {
-            p_iter->sector = p_iter->p_vol->bpb.first_data_sector + ((before_cluster - 2) << p_iter->p_vol->bpb.log2_sectors_per_cluster) + (p_iter->file_sector_index & (p_iter->p_vol->bpb.sectors_per_cluster - 1));
-        } else {
-            p_iter->sector--;
-        }
-
-        p_iter->offset = (p_iter->index & p_iter->offset_mask) << 5;
-        return VFiPFENT_ITER_MoveTo(p_iter, p_iter->index, may_allocate);
-    } else {
-        return VFiPFENT_ITER_MoveTo(p_iter, p_iter->index - 1, may_allocate);
-    }
-}
-
-#define VFiPFFILE_GetFreeUFD VFiPFFILE_GetFreeUFD_inl
 // TODO: clean up - inline helper adapted from the ogws pf_file.c donor (static + inlined in retail)
 static inline struct PF_FILE* VFiPFFILE_GetFreeUFD_inl(struct PF_VOLUME* p_vol) {
     s32 i;
@@ -7383,456 +914,6 @@ static inline struct PF_FILE* VFiPFFILE_GetFreeUFD_inl(struct PF_VOLUME* p_vol) 
     }
     return 0;
 }
-
-// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
-s32 VFiPFFILE_p_fopen(struct PF_VOLUME* p_vol, struct PF_STR* p_path_str, s32 mode, struct PF_FILE** pp_file) {
-    struct PF_DIR_ENT ent;
-    struct PF_ENT_ITER iter;
-    struct PF_SFD* p_sfd;
-    struct PF_FILE* p_file;
-    s32 err;
-    u16 access_time;
-    struct PF_STR file_str;
-    struct PF_STR dir_str;
-    struct PF_FFD ffd;
-    struct PF_FAT_HINT hint;
-    s8 tmp_local[512];
-    s32 namelength;
-
-    *pp_file = NULL;
-
-    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, p_path_str, 1);
-    if (err != 0) {
-        return err;
-    }
-
-    if ((ent.attr & 0x10) == 0) {
-        return 1;
-    }
-
-    err = VFiPFPATH_SplitPath(p_path_str, &dir_str, &file_str);
-    if (err != 0) {
-        return 1;
-    }
-
-    namelength = VFiPFSTR_StrNumChar(&file_str, 1);
-    if (namelength > 255) {
-        return 1;
-    }
-
-    if (VFiPFSTR_GetCodeMode(&file_str) == 2) {
-        VFiPFPATH_transformFromUnicodeToNormal(tmp_local, (const u16*)VFiPFSTR_GetStrPos(&file_str, 1));
-    }
-    VFiPFSTR_SetLocalStr(&file_str, tmp_local);
-
-    if ((mode & 2) != 0) {
-        VFiPFFAT_InitFFD(&ffd, &hint, ent.p_vol, &ent.start_cluster);
-        err = VFiPFENT_findEntry(&ffd, &ent, 0, &file_str, 0x7F, 0);
-        if (err != 0) {
-            return 3;
-        }
-
-        if ((mode & 8) != 0 && (ent.attr & 1) != 0) {
-            return 10;
-        }
-
-        if ((ent.attr & 0x10) != 0) {
-            return 23;
-        }
-
-        VFiPFENT_getcurrentDateTimeForEnt(&ent.access_date, &access_time);
-    } else {
-        if (namelength + ent.path_len > 259) {
-            return 1;
-        }
-
-        err = VFiPFFILE_createEmptyFile(p_vol, &ent, &file_str, namelength);
-        if (err == 8) {
-            if ((mode & 0x10) != 0) {
-                return 8;
-            }
-
-            if ((mode & 1) != 0) {
-                s32 is_open;
-                struct PF_DIR_ENT* p_open_ent;
-                p_open_ent = NULL;
-                if (&ent == NULL) {
-                    is_open = 0;
-                } else {
-                    VFiPFFILE_GetOpenedFile(&ent, &p_open_ent);
-                    is_open = (p_open_ent != NULL);
-                }
-                if (is_open) {
-                    return 8;
-                }
-            }
-
-            if ((ent.attr & 1) != 0 && ((mode & 1) != 0 || (mode & 4) != 0 || (mode & 8) != 0)) {
-                return 10;
-            }
-
-            if ((ent.attr & 0x10) != 0) {
-                return 23;
-            }
-
-            if ((mode & 1) != 0) {
-                if (ent.start_cluster >= 2 && ent.start_cluster != (u32)-1 && ent.file_size != 0) {
-                    VFiPFFAT_FreeChain(&iter.ffd, ent.start_cluster, -1, ent.file_size);
-                }
-                ent.start_cluster = 0;
-                ent.file_size = 0;
-                VFiPFENT_getcurrentDateTimeForEnt(&ent.modify_date, &ent.modify_time);
-                ent.access_date = ent.modify_date;
-            } else {
-                VFiPFENT_getcurrentDateTimeForEnt(&ent.access_date, &access_time);
-            }
-        } else if (err != 0) {
-            return err;
-        }
-    }
-
-    p_vol = ent.p_vol;
-    p_sfd = VFiPFFILE_GetSFD(p_vol, &ent);
-    if (p_sfd == NULL) {
-        return 21;
-    }
-
-    p_file = VFiPFFILE_GetFreeUFD(p_vol);
-    if (p_file == NULL) {
-        p_sfd->num_handlers--;
-        if (p_sfd->num_handlers == 0) {
-            p_sfd->stat &= ~1;
-            p_sfd->ffd.cluster_link.buffer = 0;
-        }
-        return 22;
-    }
-
-    p_file->p_sfd = p_sfd;
-    p_file->stat = 1;
-    p_file->open_mode = mode;
-    p_file->last_error = 0;
-    p_file->lock_count = 0;
-    VFiPFFAT_InitHint(&p_file->hint);
-
-    VFiPFFILE_Cursor_Initialize(p_file);
-
-    if ((mode & 0x1) != 0) {
-        p_file->p_sfd->stat |= 4u;
-    }
-    if ((p_file->open_mode & 4) != 0) {
-        VFiPFFILE_Cursor_MoveToEnd(p_file);
-    }
-
-    *pp_file = p_file;
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-s32 VFiPFPATH_GetNextTokenOfPath(struct PF_STR* p_str, u32 wildcard) {
-    u32 extsfn_len;
-    u32 code_mode;
-
-    p_str->p_head = p_str->p_tail;
-    extsfn_len = 0;
-
-    if (VFiPFSTR_StrNCmp(p_str, (const s8*)"", 1, 0, 1) == 0) {
-        p_str->p_tail = 0;
-        p_str->p_head = 0;
-        return 0;
-    }
-
-    if (VFiPFSTR_StrNCmp(p_str, (const s8*)"\\", 1, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"/", 1, 0, 1) == 0) {
-        VFiPFSTR_MoveStrPos(p_str, 1);
-    }
-
-    if (VFiPFSTR_StrNCmp(p_str, (const s8*)"\\", 1, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"/", 1, 0, 1) == 0) {
-        return 2;
-    }
-
-    code_mode = VFiPFSTR_GetCodeMode(p_str);
-    p_str->p_tail = p_str->p_head;
-
-    if ((lbl_8053B248.setting & 2) == 2) {
-        extsfn_len = VFiPFPATH_CheckExtShortName(p_str, 2, wildcard);
-        if (extsfn_len != 0) {
-            if (code_mode == 1) {
-                p_str->p_tail += extsfn_len;
-            } else {
-                p_str->p_tail += extsfn_len * 2;
-            }
-        }
-    }
-
-    if (extsfn_len == 0) {
-        while (VFiPFSTR_StrNCmp(p_str, (const s8*)"", 2, 0, 1) != 0) {
-            if (code_mode == 1 && lbl_8053B248.codeset.is_oem_mb_char(*p_str->p_tail, 1) != 0) {
-                p_str->p_tail++;
-                if (lbl_8053B248.codeset.is_oem_mb_char(*p_str->p_tail, 2) == 0 || *p_str->p_tail == '\0') {
-                    return 2;
-                }
-            } else {
-                if (VFiPFSTR_StrNCmp(p_str, (const s8*)"\\", 2, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)"/", 2, 0, 1) == 0) {
-                    break;
-                }
-
-                if ((lbl_8053B248.config & 0x10000) == 0) {
-                    if (code_mode == 1 && (u8)*p_str->p_tail < 0x80 && ((u8)*p_str->p_tail < 0x20 || (VFipf_valid_fn_char[(u8)*p_str->p_tail - 0x20] & 1) == 0)) {
-                        goto check_wildcard;
-                    } else if (code_mode == 2) {
-                        u16 bVar1 = (u64)(((u8)p_str->p_tail[0] << 8) + (u8)p_str->p_tail[1]);
-                        u32 bVar3 = 1;
-
-                        if (bVar1 < 0x80) {
-                            s32 bVar2 = 0;
-
-                            if ((u8)bVar1 >= 0x20 && ((u8)bVar1 & 0xFF00) == 0) {
-                                if ((VFipf_valid_fn_char[(u8)((u8)bVar1 - 0x20)] & 1) != 0) {
-                                    bVar2 = 1;
-                                }
-                            }
-                            if (bVar2 == 0) {
-                                bVar3 = 0;
-                            }
-                        }
-
-                        if (bVar3 == 0) {
-                        check_wildcard:
-                            if (wildcard == 0 || (VFiPFSTR_StrNCmp(p_str, (const s8*)"*", 2, 0, 1) != 0 && VFiPFSTR_StrNCmp(p_str, (const s8*)"?", 2, 0, 1) != 0)) {
-                                return 2;
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (code_mode == 1) {
-                p_str->p_tail += 1;
-            } else {
-                p_str->p_tail += 2;
-            }
-        }
-    }
-    return 0;
-}
-
-// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
-u32 VFiPFPATH_parseShortName(s8* pDest, struct PF_STR* p_pattern) {
-    s32 width;
-    const s8* p_cur_src;
-    u32 is_create_long;
-    u32 is_create_tail;
-    u16* p_name_cnt;
-    u16 num_base;
-    u16 num_ext;
-    u16 last_width;
-    u16 prev_last_width;
-    u16 src_dot;
-    u16 prev_src_dot;
-    u16 src_pos;
-    u16 dst_pos;
-    u16 ext_pos;
-    u16 move_cnt;
-    s16 i;
-    u16 wchar;
-    u16 t_wchar;
-
-    is_create_long = 0;
-    is_create_tail = 0;
-    p_cur_src = VFiPFSTR_GetStrPos(p_pattern, 3);
-
-    if ((lbl_8053B248.setting & 2) == 0) {
-        while (*p_cur_src == ' ' || *p_cur_src == '.') {
-            is_create_tail = 1;
-            p_cur_src++;
-        }
-
-        src_dot = 0;
-        prev_src_dot = 0;
-        src_pos = 0;
-        while (p_cur_src[src_pos] != '\0') {
-            if (p_cur_src[src_pos] == '.') {
-                if (src_dot != 0) {
-                    prev_src_dot = src_dot;
-                }
-                src_dot = src_pos;
-            }
-            src_pos++;
-        }
-
-        if (src_dot != 0 && p_cur_src[src_dot + 1] == '\0') {
-            if (prev_src_dot != 0) {
-                src_dot = prev_src_dot;
-            }
-            is_create_tail = 1;
-        }
-
-        dst_pos = 0;
-        src_pos = 0;
-        num_base = 0;
-        num_ext = 0;
-        p_name_cnt = &num_base;
-        last_width = 1;
-        prev_last_width = 1;
-
-        while (num_ext < 3 && p_cur_src[src_pos] != '\0') {
-            if (num_base != 8 && (src_dot == 0 || src_pos != src_dot) || p_name_cnt == &num_ext) {
-                if ((p_cur_src[src_pos] != ' ') && (p_cur_src[src_pos] != '.')) {
-                    width = lbl_8053B248.codeset.oem_char_width(p_cur_src + src_pos);
-
-                    if (width != 1) {
-                        if (src_pos < src_dot || src_dot == 0) {
-                            if ((num_base + width) > 8) {
-                                is_create_tail = 1;
-                                goto jump;  // remove me!
-                            }
-                        }
-
-                        if (src_dot != 0 && src_pos > src_dot) {
-                            if ((num_ext + width) > 3) {
-                                is_create_tail = 1;
-                                break;
-                            }
-                        }
-
-                        if (p_name_cnt == &num_base) {
-                            prev_last_width = last_width;
-                            last_width = width;
-                        }
-
-                        while (width != 0) {
-                            wchar = ((((u8)p_cur_src[src_pos]) << 8)) + ((u8)p_cur_src[src_pos + 1]);
-                            if (VFiPFPATH_OEM_ConvertFWchar(p_cur_src + src_pos, &t_wchar)) {
-                                wchar = t_wchar;
-                                is_create_long = 1;
-                            }
-
-                            pDest[dst_pos] = (s8)(wchar >> 8);
-                            pDest[dst_pos + 1] = (s8)wchar;
-                            dst_pos += 2;
-                            width -= 2;
-                            src_pos += 2;
-                            *p_name_cnt += 2;
-                        }
-                        src_pos -= (u8)1;
-                    } else {
-                        if (p_name_cnt == &num_base) {
-                            prev_last_width = last_width;
-                            last_width = 1;
-                        }
-
-                        if ((lbl_8053B248.config & 0x10000) || (u8)p_cur_src[src_pos] >= 0x80 || ((u8)p_cur_src[src_pos] >= 0x20 && (VFipf_valid_fn_char[(u8)p_cur_src[src_pos] - 0x20] & 2))) {
-                            pDest[dst_pos] = VFipf_toupper(p_cur_src[src_pos]);
-                            dst_pos++;
-                            (*p_name_cnt)++;
-
-                            if (p_cur_src[src_pos] >= 'a' && p_cur_src[src_pos] <= 'z') {
-                                is_create_long = 1;
-                            }
-                        } else {
-                            is_create_tail = 1;
-
-                            pDest[dst_pos] = '_';
-                            dst_pos++;
-                            (*p_name_cnt)++;
-                        }
-                    }
-                } else {
-                    is_create_tail = 1;
-                }
-            } else {
-                p_name_cnt = &num_ext;
-                if (p_cur_src[src_pos] != '\0') {
-                    if (p_cur_src[src_pos] != '.') {
-                        is_create_tail = 1;
-                    }
-                }
-                if ((src_dot)) {
-                    pDest[dst_pos++] = '.';
-                    src_pos = src_dot;
-                } else {
-                    break;
-                }
-            }
-        jump:
-            src_pos++;
-        }
-
-        if ((num_ext == 3) && (p_cur_src[src_pos] != '\0')) {
-            is_create_tail = 1;
-        }
-        pDest[dst_pos] = '\0';
-
-        if (is_create_tail != 0) {
-            dst_pos = num_base;
-            if (num_base == 8) {
-                if (last_width != 1) {
-                    dst_pos = 8 - last_width;
-                } else {
-                    dst_pos = 8 - ((prev_last_width == 1) ? 2 : (prev_last_width + 1));
-                }
-            } else if (num_base == 7) {
-                dst_pos = dst_pos - prev_last_width;
-            }
-
-            ext_pos = dst_pos + 2;
-            if (ext_pos < num_base) {
-                move_cnt = num_base - ext_pos;
-                for (i = -1; i < ((num_ext + 1)); i++) {
-                    pDest[num_base + i] = pDest[(num_base + move_cnt) + i];
-                }
-            } else if (ext_pos > num_base) {
-                move_cnt = ext_pos - num_base;
-                for (i = num_ext + 1; i >= 0; i--) {
-                    pDest[(num_base + move_cnt) + i] = pDest[num_base + i];
-                }
-            }
-
-            if (num_base != 0) {
-                if ((lbl_8053B248.setting & 2) != 2) {
-                    pDest[dst_pos++] = '~';
-                    pDest[dst_pos++] = '1';
-                } else {
-                    pDest[(dst_pos++)] = '_';
-                    pDest[(dst_pos++)] = '_';
-                }
-            }
-            is_create_long = 1;
-        }
-
-        if ((u32)VFiPFSTR_GetCodeMode(p_pattern) == 2) {
-            is_create_long = 1;
-        }
-    } else {
-        while ((*p_cur_src) != '\0' && !is_create_tail) {
-            if (*p_cur_src != '.' && *p_cur_src != ' ') {
-                is_create_tail = 1;
-            }
-            p_cur_src++;
-        }
-
-        if (is_create_tail != 0) {
-            pDest[0] = 1;
-            pDest[1] = 2;
-            pDest[2] = '0';
-            pDest[3] = '0';
-            pDest[4] = '0';
-            pDest[5] = '0';
-            pDest[6] = '0';
-            pDest[7] = '0';
-            pDest[8] = '\0';
-        } else {
-            pDest[0] = '\0';
-        }
-        is_create_long = 1;
-    }
-
-    return is_create_long;
-}
-
-extern s8 lbl_805A49D8;
-extern s8 lbl_805A49D9;
-extern s8 lbl_8059FE68[2];
-extern s8 lbl_8059FE6C[3];
 
 static inline u32 vfipfpath_check_ext_sfn_sig_inl(PF_STR* p_str) {
     s32 result = 0;
@@ -7859,7 +940,7 @@ static inline u16 VFiPFPATH_GetNextCharOfFileName(PF_FILE_NAME_ITER* p_name) {
         wc = *(const u16*)(p_name->buf + p_name->index);
         p_name->index += 2;
         wc = (wc >= 0x61 && wc <= 0x7A) ? wc - 0x20 : wc;
-        if (VFiPFPATH_UNI_ConvertFWchar(wc, &tmp_wc) == 1) {
+        if (VFiPFPATH_UNI_ConvertFWchar_inl(wc, &tmp_wc) == 1) {
             wc = tmp_wc;
         }
     } else {
@@ -7877,91 +958,6 @@ static inline u16 VFiPFPATH_GetNextCharOfFileName(PF_FILE_NAME_ITER* p_name) {
     return wc;
 }
 
-u32 VFiPFPATH_MatchFileNameWithPattern(const s8* file_name, PF_STR* p_pattern, u32 is_long_name) {
-    PF_FILE_NAME_ITER name_iter;
-    PF_STR pat;
-    s8 signature[2];
-    u32 is_match = 1;
-    u16 c_name;
-    u16 c_pat;
-
-    signature[0] = lbl_805A49D8;
-    signature[1] = lbl_805A49D9;
-    name_iter.buf = file_name;
-    name_iter.dot_inserted = 0;
-    name_iter.is_long_name = is_long_name;
-    name_iter.index = 0;
-    pat = *p_pattern;
-
-    if (VFiPFSTR_GetCodeMode(p_pattern) == 1) {
-        if (is_long_name == 0 && (lbl_8053B248.setting & 2) == 2 &&
-            vfipfpath_check_ext_sfn_sig_inl(&pat) == 1 &&
-            VFipf_strncmp((u8*)file_name, (u8*)signature, 2) == 0) {
-            name_iter.index += 2;
-            pat.p_head += 2;
-        }
-    } else {
-        if ((lbl_8053B248.setting & 2) == 2 && is_long_name == 0 &&
-            VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE68, 1, 0, 1) != 0 &&
-            VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE6C, 1, 0, 2) != 0 &&
-            VFiPFPATH_CheckExtShortName(p_pattern, 1, 0) == 0) {
-            is_match = 0;
-        }
-    }
-
-    if (is_match == 1) {
-        c_name = VFiPFPATH_GetNextCharOfFileName(&name_iter);
-        c_pat = VFiPFPATH_GetNextCharOfPattern(&pat, is_long_name);
-        is_match = VFiPFPATH_DoMatchFileNameWithPattern(c_name, &name_iter, c_pat, &pat, is_long_name);
-    }
-
-    return is_match;
-}
-
-u32 VFiPFPATH_DoMatchFileNameWithPattern(u16 c_name, PF_FILE_NAME_ITER* p_name, u16 c_pat, PF_STR* p_pattern, u32 is_long_name) {
-    PF_FILE_NAME_ITER tmp_name;
-    PF_STR tmp_pat;
-
-    while (c_pat != 0) {
-        switch (c_pat) {
-        case '?':
-            if (c_name == 0) {
-                return 0;
-            }
-            break;
-        case '*':
-            c_pat = VFiPFPATH_GetNextCharOfPattern(p_pattern, is_long_name);
-            while (c_pat == '*' || c_pat == '?') {
-                c_pat = VFiPFPATH_GetNextCharOfPattern(p_pattern, is_long_name);
-            }
-            if (c_pat == 0) {
-                return 1;
-            }
-            while (c_name != 0) {
-                if (c_name == c_pat) {
-                    tmp_name = *p_name;
-                    tmp_pat = *p_pattern;
-                    c_name = VFiPFPATH_GetNextCharOfFileName(&tmp_name);
-                    c_pat = VFiPFPATH_GetNextCharOfPattern(&tmp_pat, is_long_name);
-                    if (VFiPFPATH_DoMatchFileNameWithPattern(c_name, &tmp_name, c_pat, &tmp_pat, is_long_name) != 0) {
-                        return 1;
-                    }
-                }
-                c_name = VFiPFPATH_GetNextCharOfFileName(p_name);
-            }
-            return 0;
-        default:
-            if (c_name != c_pat) {
-                return 0;
-            }
-            break;
-        }
-        c_name = VFiPFPATH_GetNextCharOfFileName(p_name);
-        c_pat = VFiPFPATH_GetNextCharOfPattern(p_pattern, is_long_name);
-    }
-    return c_name == 0;
-}
-
 static inline void VFiPFDIR_GetOpenedDir(PF_DIR_ENT* p_ent, PF_DIR_ENT** pp_ent) {
     PF_VOLUME* p_vol = p_ent->p_vol;
     u32 i;
@@ -7976,91 +972,6 @@ static inline void VFiPFDIR_GetOpenedDir(PF_DIR_ENT* p_ent, PF_DIR_ENT** pp_ent)
         }
     }
 }
-
-s32 VFiPFDIR_p_fsnext(PF_DTA* p_dta) {
-    PF_DIR_ENT ent;
-    PF_FFD ffd;
-    PF_FAT_HINT hint;
-    PF_STR pattern_str;
-    PF_DIR_ENT* p_ent_out;
-    u32 lpos;
-    u32 ppos;
-    s32 err;
-
-    lpos = 0;
-    ppos = 0;
-    if ((p_dta->status & 1) == 1) {
-        err = VFiPFSTR_InitStr(&pattern_str, (s8*)p_dta->pattern, 1);
-    } else {
-        err = VFiPFSTR_InitStr(&pattern_str, (s8*)p_dta->w_pattern, 2);
-    }
-    if (err != 0) {
-        return err;
-    }
-    VFiPFSTR_SetLocalStr(&pattern_str, (s8*)p_dta->pattern);
-
-    while (ppos < 999999) {
-        if (p_dta->index >= 999999) {
-            return 10;
-        }
-        ent.start_cluster = p_dta->start_cluster;
-        VFiPFFAT_InitFFD(&ffd, &hint, p_dta->p_vol, &ent.start_cluster);
-        err = VFiPFENT_findEntryPos(&ffd, &ent, p_dta->index, &pattern_str, p_dta->attr, 0, &lpos, &ppos);
-        if (err != 0) {
-            return err;
-        }
-        p_dta->index = ppos + 1;
-        if (ppos != 999999) {
-            break;
-        }
-        return 3;
-    }
-
-    VFipf_strcpy(p_dta->file_name, ent.short_name);
-    if ((p_dta->status & 2) == 2) {
-        VFiPFPATH_transformInUnicode(p_dta->w_file_name, p_dta->file_name);
-    }
-    if (ent.long_name[0] != 0) {
-        if ((lbl_8053B248.setting & 2) == 2) {
-            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 1;
-            VFiPFPATH_transformFromUnicodeToNormal(p_dta->long_name, ent.long_name);
-            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 2;
-        } else {
-            VFiPFPATH_transformFromUnicodeToNormal(p_dta->long_name, ent.long_name);
-        }
-        if ((p_dta->status & 2) == 2) {
-            VFipf_w_strcpy(p_dta->w_long_name, ent.long_name);
-        }
-    } else {
-        p_dta->long_name[0] = 0;
-        if ((p_dta->status & 2) == 2) {
-            p_dta->w_long_name[0] = 0;
-        }
-    }
-
-    p_ent_out = NULL;
-    if ((ent.attr & 0x10) != 0 && p_dta->p_vol->num_opened_directories != 0) {
-        VFiPFDIR_GetOpenedDir(&ent, &p_ent_out);
-    } else if ((ent.attr & 0x10) == 0 && (ent.attr & 0x08) == 0 && p_dta->p_vol->num_opened_files != 0) {
-        VFiPFFILE_GetOpenedFile(&ent, &p_ent_out);
-    }
-    if (p_ent_out == NULL) {
-        p_ent_out = &ent;
-    }
-    p_dta->file_size = p_ent_out->file_size;
-    p_dta->time = p_ent_out->modify_time;
-    p_dta->date = p_ent_out->modify_date;
-    p_dta->attr_out = p_ent_out->attr;
-    if (p_dta->attr_out == 0) {
-        p_dta->attr_out = 0x40;
-    }
-    p_dta->num_entry_LFNs = p_ent_out->num_entry_LFNs;
-    p_dta->ordinal = p_ent_out->ordinal;
-    p_dta->check_sum = p_ent_out->check_sum;
-    return 0;
-}
-
-#undef VFiPFENT_ITER_IteratorInitialize
 
 // Creates the directory named by p_path; p_dta, when given, receives its directory-find record.
 s32 fn_803B0920(PF_VOLUME* p_vol, PF_STR* p_path, u32 unk2, PF_DTA* p_dta) {
@@ -8321,4 +1232,7114 @@ s32 fn_803B0920(PF_VOLUME* p_vol, PF_STR* p_path, u32 unk2, PF_DTA* p_dta) {
         p_dta->num_entry_LFNs = new_ent.num_entry_LFNs;
     }
     return 0;
+}
+
+s32 fn_803B11A4(PF_VOLUME* p_vol, PF_STR* path) {
+    PF_DIR_ENT ent;
+    PF_ENT_ITER iter;
+    s32 err;
+    if ((VFiPFSTR_StrNCmp(path, lbl_8059FE28, 1, 0, 1) == 0 ||
+         VFiPFSTR_StrNCmp(path, lbl_8059FE2C, 1, 0, 1) == 0) &&
+        VFiPFSTR_StrNCmp(path, lbl_8059FE30, 1, 1, 1) == 0) {
+        err = VFiPFENT_GetRootDir(p_vol, &ent);
+        switch (err) { case 0: break; default: return err; }
+        err = fn_803C1054(p_vol, &ent);
+        return err ? err : 0;
+    }
+    if ((u16)VFiPFSTR_StrNumChar(path, 1) == 2 &&
+        VFiPFSTR_StrNCmp(path, lbl_8059FE34, 1, 1, 1) == 0) return 0;
+    if ((u16)VFiPFSTR_StrNumChar(path, 1) == 3 &&
+        VFiPFSTR_StrNCmp(path, lbl_8059FE34, 1, 1, 1) == 0 &&
+        (VFiPFSTR_StrNCmp(path, lbl_8059FE28, 1, 2, 1) == 0 ||
+         VFiPFSTR_StrNCmp(path, lbl_8059FE2C, 1, 2, 1) == 0)) {
+        err = VFiPFENT_GetRootDir(p_vol, &ent);
+        switch (err) { case 0: break; default: return err; }
+        err = fn_803C1054(p_vol, &ent);
+        return err ? err : 0;
+    }
+    if (VFiPFSTR_StrNCmp(path, lbl_8059FE34, 1, 1, 1) == 0 &&
+        (VFiPFSTR_StrNCmp(path, lbl_8059FE28, 1, 2, 1) == 0 ||
+         VFiPFSTR_StrNCmp(path, lbl_8059FE2C, 1, 2, 1) == 0))
+        VFiPFSTR_MoveStrPos(path, 2);
+    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, path, 0);
+    switch (err) { case 0: break; default: return err; }
+    if (!(ent.attr & 0x10)) return 20;
+    err = fn_803C1054(p_vol, &ent);
+    return err ? err : 0;
+}
+
+s32 VFiPFDIR_p_fstat(PF_VOLUME* p_vol, PF_STR* p_path, void* p_stat) {
+    PF_DIR_ENT ent;
+    PF_ENT_ITER iter;
+    PF_DIR_ENT* p_open_ent;
+    VF_DIR_STAT* stat = p_stat;
+    s32 err;
+
+    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, p_path, 0);
+    if (err != 0) return err;
+    p_open_ent = NULL;
+    if ((ent.attr & 0x10) && p_vol->num_opened_directories != 0) {
+        vfdir_get_opened_dir(&ent, &p_open_ent);
+    } else if (!(ent.attr & 0x10) && !(ent.attr & 8) && p_vol->num_opened_files != 0) {
+        VFiPFFILE_GetOpenedFile(&ent, &p_open_ent);
+    }
+    if (p_open_ent == NULL) p_open_ent = &ent;
+    stat->file_size = p_open_ent->file_size;
+    stat->attr = p_open_ent->attr;
+    if (stat->attr == 0) stat->attr = 0x40;
+    stat->modify_time = p_open_ent->modify_time;
+    stat->modify_date = p_open_ent->modify_date;
+    stat->access_date = p_open_ent->access_date;
+    stat->create_time = p_open_ent->create_time;
+    stat->create_date = p_open_ent->create_date;
+    stat->create_time_ms = p_open_ent->create_time_ms;
+    return 0;
+}
+
+s32 VFiPFDIR_p_fsnext(PF_DTA* p_dta) {
+    PF_DIR_ENT ent;
+    PF_FFD ffd;
+    PF_FAT_HINT hint;
+    PF_STR pattern_str;
+    PF_DIR_ENT* p_ent_out;
+    u32 lpos;
+    u32 ppos;
+    s32 err;
+
+    lpos = 0;
+    ppos = 0;
+    if ((p_dta->status & 1) == 1) {
+        err = VFiPFSTR_InitStr(&pattern_str, (s8*)p_dta->pattern, 1);
+    } else {
+        err = VFiPFSTR_InitStr(&pattern_str, (s8*)p_dta->w_pattern, 2);
+    }
+    if (err != 0) {
+        return err;
+    }
+    VFiPFSTR_SetLocalStr(&pattern_str, (s8*)p_dta->pattern);
+
+    while (ppos < 999999) {
+        if (p_dta->index >= 999999) {
+            return 10;
+        }
+        ent.start_cluster = p_dta->start_cluster;
+        VFiPFFAT_InitFFD(&ffd, &hint, p_dta->p_vol, &ent.start_cluster);
+        err = VFiPFENT_findEntryPos(&ffd, &ent, p_dta->index, &pattern_str, p_dta->attr, 0, &lpos, &ppos);
+        if (err != 0) {
+            return err;
+        }
+        p_dta->index = ppos + 1;
+        if (ppos != 999999) {
+            break;
+        }
+        return 3;
+    }
+
+    VFipf_strcpy(p_dta->file_name, ent.short_name);
+    if ((p_dta->status & 2) == 2) {
+        VFiPFPATH_transformInUnicode(p_dta->w_file_name, p_dta->file_name);
+    }
+    if (ent.long_name[0] != 0) {
+        if ((lbl_8053B248.setting & 2) == 2) {
+            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 1;
+            VFiPFPATH_transformFromUnicodeToNormal(p_dta->long_name, ent.long_name);
+            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 2;
+        } else {
+            VFiPFPATH_transformFromUnicodeToNormal(p_dta->long_name, ent.long_name);
+        }
+        if ((p_dta->status & 2) == 2) {
+            VFipf_w_strcpy(p_dta->w_long_name, ent.long_name);
+        }
+    } else {
+        p_dta->long_name[0] = 0;
+        if ((p_dta->status & 2) == 2) {
+            p_dta->w_long_name[0] = 0;
+        }
+    }
+
+    p_ent_out = NULL;
+    if ((ent.attr & 0x10) != 0 && p_dta->p_vol->num_opened_directories != 0) {
+        VFiPFDIR_GetOpenedDir(&ent, &p_ent_out);
+    } else if ((ent.attr & 0x10) == 0 && (ent.attr & 0x08) == 0 && p_dta->p_vol->num_opened_files != 0) {
+        VFiPFFILE_GetOpenedFile(&ent, &p_ent_out);
+    }
+    if (p_ent_out == NULL) {
+        p_ent_out = &ent;
+    }
+    p_dta->file_size = p_ent_out->file_size;
+    p_dta->time = p_ent_out->modify_time;
+    p_dta->date = p_ent_out->modify_date;
+    p_dta->attr_out = p_ent_out->attr;
+    if (p_dta->attr_out == 0) {
+        p_dta->attr_out = 0x40;
+    }
+    p_dta->num_entry_LFNs = p_ent_out->num_entry_LFNs;
+    p_dta->ordinal = p_ent_out->ordinal;
+    p_dta->check_sum = p_ent_out->check_sum;
+    return 0;
+}
+
+// ---------------------------------------------------------------- pf_dir
+
+s32 VFiPFDIR_p_fsfirst(PF_VOLUME* p_vol, PF_STR* p_path, s8 attr, PF_DTA* p_dta) {
+    PF_DIR_ENT ent;
+    PF_ENT_ITER iter;
+    PF_STR dir_path;
+    PF_STR filename;
+    s32 err;
+
+    err = fn_803BE3D0(p_path, &dir_path, &filename);
+    if (err != 0) return err;
+
+    err = fn_803B5644(&iter, &ent, p_vol, &dir_path);
+    if (err != 0) return err;
+
+    if (!(ent.attr & 0x10)) return 0x14;
+
+    p_dta->start_cluster = ent.start_cluster;
+    p_dta->index = 0;
+    p_dta->p_vol = ent.p_vol;
+    p_dta->attr = attr;
+    p_dta->status = 0;
+
+    if (VFiPFSTR_GetCodeMode(&filename) == 1) {
+        fn_803BF90C(p_dta->pattern, NULL, &filename);
+        p_dta->status |= 1;
+    } else {
+        fn_803BF90C(p_dta->pattern, (u8*)p_dta->w_pattern, &filename);
+        p_dta->status |= 2;
+    }
+
+    return VFiPFDIR_p_fsnext(p_dta);
+}
+
+void VFiPFDIR_FinalizeAllDirs(PF_VOLUME* p_vol) {
+    u32 i;
+    u32 zero;
+    PF_SDD* p_sdd;
+
+    zero = 0;
+    i = 0;
+    do {
+        p_sdd = &p_vol->sdds[(u16)i];
+        p_sdd->stat = zero;
+        VFiPFFAT_FinalizeFFD(&p_sdd->ffd);
+        i++;
+    } while (i < 3);
+
+    p_vol->udds[0].stat &= ~1;
+    p_vol->udds[1].stat &= ~1;
+    p_vol->udds[2].stat &= ~1;
+    p_vol->num_opened_directories = 0;
+}
+
+s32 VFiPFDIR_fsfirst(PF_STR* p_path, u32 attr, PF_DTA* p_dta) {
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (p_path == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 9;
+        return 9;
+    }
+    if (p_dta == NULL) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    if (attr != 0x7F && ((attr & 0xFFFFFF00) || (s32)(attr & 0x18) == 0x18)) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    // BYTES: the original entry point receives the full attribute word.
+    err = ((s32 (*)(PF_VOLUME*, PF_STR*, u32, PF_DTA*))VFiPFDIR_p_fsfirst)(p_vol, p_path, attr, p_dta);
+    if (err != 0) {
+        p_dta->p_vol = NULL;
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+    }
+    return err;
+}
+
+s32 VFiPFDIR_fsnext(PF_DTA* p_dta) {
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (p_dta == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = p_dta->p_vol;
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    err = VFiPFDIR_p_fsnext(p_dta);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+    }
+    return err;
+}
+
+s32 fn_803B1D30(PF_STR* p_path, void* p_stat) { // VFiPFDIR_fstat
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (p_path == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 9;
+        return 9;
+    }
+    if (p_stat == NULL) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    err = VFiPFDIR_p_fstat(p_vol, p_path, p_stat);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+    }
+    return err;
+}
+
+#pragma push
+#pragma opt_propagation off
+s32 fn_803B1E20(PF_STR* p_path) {
+    PF_FILE* p_file;
+    s32 err;
+    PF_VOLUME* p_vol;
+    const s8* root;
+    if (p_path == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    // MATCH-ONLY: the NULL is set in the argument list; the value stays in one register up to the signature store.
+    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE30, 1, (s32)(p_file = NULL), 1) == 0) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 9;
+        return 9;
+    }
+    err = VFiPFVOL_CheckForWrite(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    p_vol->cache.signature = p_file;
+    err = fn_803B0920(p_vol, p_path, 0, 0);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+    } else {
+        err = VFiPFCACHE_FlushFATCache(p_vol);
+        if (err != 0) {
+            lbl_8053B248.last_error = err;
+            p_vol->last_error = err;
+        } else {
+            err = VFiPFCACHE_FlushDataCacheSpecific(p_vol, NULL);
+            if (err != 0) {
+                lbl_8053B248.last_error = err;
+                p_vol->last_error = err;
+            }
+        }
+    }
+    p_vol->cache.signature = NULL;
+    return err;
+}
+#pragma pop
+
+s32 VFiPFDIR_chdir(PF_STR* p_path) {
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (p_path == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE30, 1, 0, 1) == 0) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    p_vol = VFiPFPATH_GetVolumeFromPath(p_path);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 9;
+        return 9;
+    }
+
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+
+    err = fn_803B11A4(p_vol, p_path);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+    } else {
+        VFiPFVOL_SetCurrentVolume(p_vol);
+    }
+
+    return err;
+}
+
+u32 VFiPFENT_compareAttr(u8 attr, u8 attr_required, u8 attr_unwanted) {
+    u32 match;
+
+    match = 1;
+    if (attr == 0) {
+        attr = 0x40;
+    }
+    if (attr_required & 0x80) {
+        s32 unwanted = attr_unwanted & 0x7F;
+        s32 required = attr_required & 0x7F;
+
+        if ((required != 0 && (attr & required) != required) ||
+            (unwanted != 0 && (attr & unwanted) == unwanted)) {
+            match = 0;
+        }
+    } else if (attr_required != 0x7F && attr != attr_required &&
+               ((attr & attr_required) == 0 || (attr & attr_unwanted) != 0)) {
+        match = 0;
+    }
+    return match;
+}
+
+s32 VFiPFENT_compareEntryName(PF_DIR_ENT* p_ent, PF_STR* p_pattern, u8 attr) {
+    u8 buf[11];
+    u8 sum;
+    u16 i;
+    s32 result = 1;
+
+    if (p_ent->num_entry_LFNs != 0 && p_ent->ordinal == 1) {
+        VFiPFPATH_putShortName(buf, p_ent->short_name, 0);
+        sum = 0;
+        for (i = 0; i < 11; i++) {
+            sum = (u8)(((sum & 1) ? 0x80 : 0) + (sum >> 1) + buf[i]);
+        }
+        if (p_ent->check_sum == sum) {
+            result = VFiPFPATH_cmpNameUni(p_ent->long_name, p_pattern) != 0;
+        }
+    }
+    if (result == 1) {
+        if ((lbl_8053B248.setting & 2) == 2 && !(attr & 8)) {
+            if (VFiPFPATH_cmpName(p_ent->short_name, p_pattern, 0) == 0) result = 0;
+        } else {
+            if (VFiPFPATH_cmpName(p_ent->short_name, p_pattern, 1) == 0) result = 0;
+        }
+    }
+    return result;
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
+s32 VFiPFENT_getEntry(struct PF_DIR_ENT* p_ent, struct PF_ENT_ITER* p_iter, struct PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* logical_index) {
+    s32 err;
+    s32 is_match;
+    u32 is_valid;
+    u8 attr;
+    s32 lengthName;
+    s8 filename[13];
+
+    attr = p_iter->buf[11];
+    is_valid = attr & 0xF;
+
+    if ((s32)is_valid == 0xF) {
+        is_match = 1;
+    } else {
+        if (VFiPFENT_compareAttr(attr, attr_required, attr_unwanted) == 0) {
+            is_match = 1;
+        } else {
+            if ((attr & 8) != 0) {
+                p_ent->num_entry_LFNs = 0;
+                p_ent->long_name[0] = 0;
+            }
+
+            VFiPFPATH_getShortName((s8*)p_ent->short_name, p_iter->buf, p_iter->buf[11]);
+            if (p_ent->short_name[0] == 5) {
+                p_ent->short_name[0] = 0xE5;
+            }
+
+            is_match = VFiPFENT_compareEntryName(p_ent, p_pattern, attr);
+
+            if (is_match == 1) {
+                (*logical_index)++;
+            }
+        }
+    }
+
+    if (is_match == 1) {
+        if ((s32)is_valid == 0xF) {
+            if (VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf) != 0) {
+                p_ent->num_entry_LFNs = 0;
+                p_ent->long_name[0] = 0;
+            }
+        } else {
+            p_ent->num_entry_LFNs = 0;
+            p_ent->long_name[0] = 0;
+        }
+        return -1;
+    }
+
+    if (p_ent->num_entry_LFNs == 0 && (p_iter->buf[12] & 0x18) != 0) {
+        u16 i;
+        u8 sum;
+        u8 sum_buf[16];
+
+        VFiPFPATH_getLongNameformShortName((s8*)p_ent->short_name, filename, p_iter->buf[12]);
+        lengthName = VFiPFPATH_transformInUnicode((u16*)p_ent->long_name, filename);
+
+        p_ent->num_entry_LFNs = (lengthName / 13) + (lengthName % 13 != 0);
+
+        VFiPFPATH_putShortName(sum_buf, (s8*)p_ent->short_name, 0);
+        sum = 0;
+        for (i = 0; i < 11; i++) {
+            sum = (sum >> 1) + ((sum & 1) ? 0x80 : 0) + sum_buf[i];
+        }
+        p_ent->check_sum = sum;
+        p_ent->ordinal = 1;
+    }
+
+    p_ent->attr = p_iter->buf[11];
+    p_ent->small_letter_flag = p_iter->buf[12];
+    p_ent->create_time_ms = p_iter->buf[13];
+    p_ent->create_time = SWAP16(*(u16*)&p_iter->buf[14]);
+    p_ent->create_date = SWAP16(*(u16*)&p_iter->buf[16]);
+    p_ent->access_date = SWAP16(*(u16*)&p_iter->buf[18]);
+    p_ent->modify_time = SWAP16(*(u16*)&p_iter->buf[22]);
+    p_ent->modify_date = SWAP16(*(u16*)&p_iter->buf[24]);
+    p_ent->file_size = SWAP32(*(u32*)&p_iter->buf[28]);
+
+    p_ent->start_cluster = ((SWAP16(*(u16*)&p_iter->buf[20])) << 16) | ((u16)(SWAP16(*(u16*)&p_iter->buf[26])));
+
+    p_ent->entry_sector = p_iter->sector;
+    p_ent->entry_offset = p_iter->offset;
+
+    if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
+        p_ent->start_cluster = 1;
+    }
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
+s32 VFiPFENT_searchEmptyTailSFN(struct PF_FFD* p_ffd, u32 tail_index, const s8* pattern, u32* p_tail_bit) {
+    struct PF_ENT_ITER iter;
+    u8 attr;
+    s32 err;
+    u32 bit_pos;
+    u32 sfn_taillen;
+    u32 sfn_baselen;
+    u32 i;
+    s8 sfnbuf[13];
+    s8 patbuf[13];
+    struct PF_VOLUME* p_vol;
+
+    p_vol = p_ffd->p_vol;
+    VFipf_memset(p_tail_bit, 0, 4 * p_vol->tail_entry.tracker_size);
+    iter.ffd = *p_ffd;
+    for (err = VFiPFENT_ITER_IteratorInitialize(&iter, 0); !VFiPFENT_ITER_IsAtLogicalEnd(&iter); err = VFiPFENT_ITER_Advance(&iter, 0)) {
+        if (err) {
+            return err;
+        }
+        if (!iter.buf[0]) {
+            break;
+        }
+        if (iter.buf[0] != 229 && (iter.buf[11] & 0xF) != 0xF && (iter.buf[11] & 8) == 0) {
+            VFiPFPATH_getShortName(sfnbuf, iter.buf, 0);
+            for (sfn_taillen = 1; sfnbuf[sfn_taillen] != 126 && sfnbuf[sfn_taillen] && sfn_taillen < 7; ++sfn_taillen);
+            if (sfn_taillen < 7 && sfnbuf[sfn_taillen] == 126) {
+                for (sfn_baselen = sfn_taillen + 1; sfnbuf[sfn_baselen] >= 48 && sfnbuf[sfn_baselen] <= 57; ++sfn_baselen);
+                if (sfnbuf[sfn_baselen] == 46 || !sfnbuf[sfn_baselen]) {
+                    i = sfn_baselen - sfn_taillen - 1;
+                    bit_pos = 0;
+                    while (i) {
+                        bit_pos = bit_pos * 10;
+                        bit_pos += sfnbuf[sfn_baselen - i] - 48;
+                        i--;
+                    }
+                    VFipf_strcpy(patbuf, pattern);
+                    VFiPFPATH_parseShortNameNumeric(patbuf, bit_pos);
+                    if (!VFiPFPATH_cmpTailSFN(sfnbuf, patbuf) && bit_pos >= tail_index && bit_pos < 32 * p_vol->tail_entry.tracker_size + tail_index) {
+                        bit_pos -= tail_index;
+                        p_tail_bit[bit_pos >> 5] |= 1u << bit_pos;
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- pf_entry
+
+s32 VFiPFENT_findEmptyTailSFN(PF_DIR_ENT* p_ent_containig_dir, const s8* name, u32* p_tails) {
+    PF_FAT_HINT hint;
+    PF_FFD ffd;
+    u32 tail_index;
+    s32 err;
+    u32 i;
+    PF_VOLUME* p_vol = p_ent_containig_dir->p_vol;
+
+    *p_tails = 1;
+    VFiPFFAT_InitFFD(&ffd, &hint, p_ent_containig_dir->p_vol, &p_ent_containig_dir->start_cluster);
+    for (tail_index = 1; tail_index <= 999999; tail_index += p_vol->tail_entry.tracker_size * 32) {
+        err = VFiPFENT_searchEmptyTailSFN(&ffd, tail_index, name, p_vol->tail_entry.tracker_bits);
+        if (err != 0) return err;
+        for (i = 0; i < p_vol->tail_entry.tracker_size; i++) {
+            if (p_vol->tail_entry.tracker_bits[i] != 0xFFFFFFFF) {
+                while (p_vol->tail_entry.tracker_bits[i] & 1) {
+                    p_vol->tail_entry.tracker_bits[i] >>= 1;
+                    ++*p_tails;
+                }
+                tail_index = 1000000;
+                break;
+            }
+            *p_tails += 32;
+        }
+    }
+    return 0;
+}
+
+// TODO: clean up, give variables real names
+void fn_803B2968(unsigned char *p)
+{
+    int i;
+
+    p[0] = 0x2E;
+    for (i = 1; i < 11; i++) {
+        p[i] = 0x20;
+    }
+}
+
+// TODO: clean up, give variables real names
+void fn_803B29A0(unsigned char *p)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        p[i] = 0x2E;
+    }
+    for (i = 2; i < 11; i++) {
+        p[i] = 0x20;
+    }
+}
+
+u8 VFiPFENT_CalcCheckSum(PF_DIR_ENT* p_ent) {
+    u8 buf[11];
+    u8 sum;
+    u16 i;
+
+    VFiPFPATH_putShortName(buf, p_ent->short_name, 0);
+    sum = 0;
+    for (i = 0; i < 11; i++) {
+        sum = (u8)(((sum & 1) ? 0x80 : 0) + (sum >> 1) + buf[i]);
+    }
+    return sum;
+}
+
+void VFiPFENT_LoadShortNameFromBuf(PF_DIR_ENT* p_ent, const u8* buf) {
+    VFiPFPATH_getShortName(p_ent->short_name, buf, buf[0xb]);
+    if (p_ent->short_name[0] == 5) {
+        p_ent->short_name[0] = -0x1B;
+    }
+}
+
+void VFiPFENT_loadEntryNumericFieldsFromBuf(PF_DIR_ENT* p_ent, const u8* buf) {
+    p_ent->attr = buf[0x0B];
+    p_ent->small_letter_flag = buf[0x0C];
+    p_ent->create_time_ms = buf[0x0D];
+    p_ent->create_time = VF_SWAP16(*(u16*)(buf + 0x0E));
+    p_ent->create_date = VF_SWAP16(*(u16*)(buf + 0x10));
+    p_ent->access_date = VF_SWAP16(*(u16*)(buf + 0x12));
+    p_ent->modify_time = VF_SWAP16(*(u16*)(buf + 0x16));
+    p_ent->modify_date = VF_SWAP16(*(u16*)(buf + 0x18));
+    p_ent->file_size = VF_SWAP32(*(u32*)(buf + 0x1C));
+    p_ent->start_cluster = ((VF_SWAP16(*(u16*)(buf + 0x14))) << 16) | ((u16)(VF_SWAP16(*(u16*)(buf + 0x1A))));
+}
+
+void fn_803B2B3C(u8* buf, const PF_DIR_ENT* p_ent) {
+    pfent_store_numeric(buf, p_ent);
+}
+
+s32 VFiPFENT_LoadLFNEntryFieldsFromBuf(PF_DIR_ENT* p_ent, const u8* buf) {
+    u32 last;
+    u16* name;
+    u8 ord = buf[0];
+    u8 sum = buf[13];
+    u16* end;
+
+    if ((ord & ~0x40) > 20) {
+        p_ent->ordinal = 0;
+        p_ent->check_sum = 0;
+        p_ent->num_entry_LFNs = 0;
+        return 33;
+    }
+    if (ord & 0x40) {
+        p_ent->num_entry_LFNs = 0;
+        ord &= ~0x40;
+        last = 1;
+    } else {
+        last = 0;
+        if (p_ent->num_entry_LFNs == 0) return 33;
+        if (ord != p_ent->ordinal - 1 || sum != p_ent->check_sum) {
+            p_ent->ordinal = 0;
+            p_ent->check_sum = 0;
+            p_ent->num_entry_LFNs = 0;
+            return 33;
+        }
+    }
+    p_ent->ordinal = ord;
+    p_ent->check_sum = sum;
+    name = p_ent->long_name + (u32)(ord - 1) * 13;
+    VFipf_memcpy(name, buf + 1, 10);
+    VFipf_memcpy(name + 5, buf + 14, 12);
+    VFipf_memcpy(name + 11, buf + 28, 4);
+    fn_803A9958((u8*)name, 10);
+    fn_803A9958((u8*)(name + 5), 12);
+    fn_803A9958((u8*)(name + 11), 4);
+    if (last) {
+        end = name + 13;
+        *end = 0;
+        for (; name < end; name++) {
+            if (*name == 0) {
+                name++;
+                break;
+            }
+        }
+        for (; name < end; name++) {
+            if (*name != 0xFFFF) {
+                p_ent->num_entry_LFNs = 0;
+                return 33;
+            }
+        }
+    }
+    p_ent->num_entry_LFNs++;
+    return 0;
+}
+
+void VFiPFENT_storeLFNEntryFieldsToBuf(u8* buf, PF_DIR_ENT* p_ent, u8 ord, u8 sum, u32 is_last) {
+    u16* name;
+    u16* end;
+    u16* pos;
+
+    if (is_last) buf[0] = ord | 0x40;
+    else buf[0] = ord;
+    buf[11] = 15;
+    buf[13] = sum;
+    buf[12] = 0;
+    *(u16*)(buf + 26) = 0;
+    name = p_ent->long_name + (u32)(ord - 1) * 13;
+    if (is_last) {
+        end = name + 13;
+        for (pos = name; pos < end; pos++) {
+            if (*pos == 0) {
+                pos++;
+                break;
+            }
+        }
+        for (; pos < end; pos++) *pos = 0xFFFF;
+    }
+    VFipf_memcpy(buf + 1, name, 10);
+    VFipf_memcpy(buf + 14, name + 5, 12);
+    VFipf_memcpy(buf + 28, name + 11, 4);
+    fn_803A9958(buf + 1, 10);
+    fn_803A9958(buf + 14, 12);
+    fn_803A9958(buf + 28, 4);
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
+s32 VFiPFENT_findEntryPos(struct PF_FFD* p_ffd, struct PF_DIR_ENT* p_ent, u32 index_search_from, struct PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_lpos, u32* p_ppos) {
+    s32 err;
+    struct PF_ENT_ITER iter;
+    u32 logical_index;
+    u32 is_extsfn;
+
+    is_extsfn = 0;
+
+    if (!p_ffd) {
+        *p_lpos = 999999;
+        *p_ppos = 999999;
+        return 10;
+    }
+
+    if (!p_ent) {
+        *p_lpos = 999999;
+        *p_ppos = 999999;
+        return 10;
+    }
+
+    if (index_search_from >= 999999) {
+        *p_lpos = 999999;
+        *p_ppos = 999999;
+        return 10;
+    }
+
+    if (!p_pattern) {
+        *p_lpos = 999999;
+        *p_ppos = 999999;
+        return 10;
+    }
+
+    if ((attr_required & attr_unwanted) != 0) {
+        *p_lpos = 999999;
+        *p_ppos = 999999;
+        return 10;
+    }
+
+    *p_lpos = 0;
+    *p_ppos = 0;
+
+    p_ent->num_entry_LFNs = 0;
+    p_ent->ordinal = 0;
+    p_ent->check_sum = 0;
+    p_ent->long_name[0] = 0;
+
+    logical_index = 0;
+
+    if ((lbl_8053B248.setting & 2) == 2) {
+        is_extsfn = VFiPFPATH_GetExtShortNameIndex(p_pattern, &index_search_from);
+    }
+
+    iter.ffd = *p_ffd;
+
+    if (is_extsfn == 1) {
+        err = VFiPFENT_ITER_IteratorInitialize(&iter, index_search_from - 1);
+        if (err != 0) {
+            *p_lpos = 999999;
+            *p_ppos = 999999;
+            return err;
+        }
+
+        err = VFiPFENT_getEntry(p_ent, &iter, p_pattern, attr_required, attr_unwanted, &logical_index);
+
+        if (err == 0) {
+            *p_lpos = 999999;
+            *p_ppos = 999999;
+            return 3;
+        }
+
+        if ((iter.buf[0] & 0x40) != 0) {
+            err = VFiPFENT_ITER_IteratorInitialize(&iter, index_search_from);
+            if (err != 0) {
+                *p_lpos = 999999;
+                *p_ppos = 999999;
+                return err;
+            }
+
+            err = VFiPFENT_getEntry(p_ent, &iter, p_pattern, attr_required, attr_unwanted, &logical_index);
+
+            if (err == 0) {
+                p_ent->p_vol = p_ffd->p_vol;
+                *p_lpos = logical_index;
+                *p_ppos = iter.index;
+                return 0;
+            }
+        }
+
+    } else {
+        err = VFiPFENT_ITER_IteratorInitialize(&iter, index_search_from);
+        while (VFiPFENT_ITER_IsAtLogicalEnd(&iter) == 0) {
+            if (err != 0) {
+                *p_lpos = 999999;
+                *p_ppos = 999999;
+                return err;
+            }
+            if (iter.buf[0] == 0) {
+                break;
+            }
+            if (iter.buf[0] == 0xE5) {
+                p_ent->num_entry_LFNs = 0;
+                p_ent->long_name[0] = 0;
+
+            } else {
+                err = VFiPFENT_getEntry(p_ent, &iter, p_pattern, attr_required, attr_unwanted, &logical_index);
+
+                if (err == 0) {
+                    p_ent->p_vol = p_ffd->p_vol;
+                    *p_lpos = logical_index;
+                    *p_ppos = iter.index;
+                    return 0;
+                }
+            }
+
+            err = VFiPFENT_ITER_Advance(&iter, 0);
+        }
+    }
+
+    *p_lpos = 999999;
+    *p_ppos = 999999;
+    return 3;
+}
+
+s32 VFiPFENT_findEntry(PF_FFD* p_ffd, PF_DIR_ENT* p_ent, u32 index_search_from, PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted) {
+    u32 lpos;
+    u32 ppos;
+
+    return VFiPFENT_findEntryPos(p_ffd, p_ent, index_search_from, p_pattern, attr_required, attr_unwanted, &lpos, &ppos);
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry.c donor; give variables real names
+s32 VFiPFENT_allocateEntryPos(struct PF_DIR_ENT* p_ent, u8 num_entries, struct PF_FFD* p_ffd, u32* p_next_chain, struct PF_STR* p_filename, u32* p_pos) {
+    s32 err;
+    struct PF_VOLUME* p_vol;
+    struct PF_ENT_ITER iter;
+    struct PF_DIR_ENT wk_ent;
+    u32 wk_sector;
+    u16 wk_offset;
+    u32 prev_sector;
+    u32 next_sector1;
+    u32 next_sector2;
+    u32 is_found;
+    u32 sector;
+    u32 count_unused_entries;
+    u32 physical_index;
+    u32 dummy_index;
+
+    if (!p_ffd) {
+        return 10;
+    }
+    if (!p_ffd->p_vol) {
+        return 10;
+    }
+    if (!num_entries) {
+        return 10;
+    }
+    if (num_entries > 21) {
+        return 10;
+    }
+
+    if ((lbl_8053B248.setting & 2) == 2) {
+        if ((u32)VFiPFPATH_CheckExtShortNameSignature(p_filename) == 1) {
+            return 1;
+        }
+    }
+
+    p_vol = p_ffd->p_vol;
+    count_unused_entries = 0;
+    physical_index = 0;
+
+    wk_sector = -1;
+    wk_offset = 0;
+    p_next_chain[1] = -1;
+    p_next_chain[0] = -1;
+    prev_sector = -1;
+    next_sector2 = -1;
+    next_sector1 = -1;
+    is_found = 0;
+
+    iter.sector = 0;
+    iter.index = 0;
+    iter.ffd = *p_ffd;
+    err = VFiPFENT_ITER_IteratorInitialize(&iter, 0);
+
+    while (1) {
+        if (err != 0) {
+            if (err == 16) {
+                break;
+            }
+            return err;
+        }
+
+        if (iter.sector == -1) {
+            break;
+        }
+        if (is_found == 0 && count_unused_entries == 0) {
+            wk_offset = iter.offset;
+            wk_sector = iter.sector;
+            prev_sector = iter.sector;
+        }
+        if (is_found == 0) {
+            if (iter.buf[0] == 0 || iter.buf[0] == 0xE5) {
+                if (prev_sector != iter.sector) {
+                    if (next_sector1 == -1) {
+                        next_sector1 = iter.sector;
+                    } else {
+                        next_sector2 = iter.sector;
+                    }
+                    prev_sector = iter.sector;
+                }
+                count_unused_entries++;
+            } else {
+                count_unused_entries = 0;
+                next_sector1 = -1;
+                next_sector2 = -1;
+            }
+        }
+        if (count_unused_entries >= num_entries) {
+            if (is_found == 0) {
+                physical_index = iter.index;
+                is_found = 1;
+            }
+            if (iter.buf[0] == 0) {
+                break;
+            }
+        }
+        if (iter.buf[0] != 0 && iter.buf[0] != 0xE5) {
+            err = VFiPFENT_getEntry(&wk_ent, &iter, p_filename, 0x7F, 0, &dummy_index);
+            if (err == 0) {
+                *p_ent = wk_ent;
+                p_ent->p_vol = p_ffd->p_vol;
+                return 8;
+            }
+        }
+        if (iter.offset + 32 == p_vol->bpb.bytes_per_sector) {
+            err = VFiPFFAT_GetSectorSpecified(p_ffd, iter.file_sector_index + 1, 0, &sector);
+            if (err != 0) {
+                return err;
+            }
+            if (sector == -1 && is_found == 1) {
+                break;
+            }
+        }
+        err = VFiPFENT_ITER_Advance(&iter, 1);
+    }
+
+    if (is_found == 0) {
+        return 5;
+    }
+
+    p_next_chain[0] = next_sector1;
+    p_next_chain[1] = next_sector2;
+    p_ent->entry_sector = wk_sector;
+    p_ent->entry_offset = wk_offset;
+    *p_pos = physical_index;
+    return 0;
+}
+
+s32 VFiPFENT_allocateEntry(PF_DIR_ENT* p_ent, u8 num_entries, PF_FFD* p_ffd, u32* p_next_chain, PF_STR* p_filename) {
+    u32 pos;
+
+    return VFiPFENT_allocateEntryPos(p_ent, num_entries, p_ffd, p_next_chain, p_filename, &pos);
+}
+
+s32 VFiPFENT_GetRootDir(PF_VOLUME* p_vol, PF_DIR_ENT* p_ent) {
+    if (p_vol == NULL) {
+        return 10;
+    }
+    if (p_ent == NULL) {
+        return 10;
+    }
+    if (!(p_vol->flags & 2)) {
+        return 9;
+    }
+    p_ent->p_vol = p_vol;
+    p_ent->long_name[0] = '\\';
+    p_ent->long_name[1] = 0;
+    p_ent->num_entry_LFNs = 0;
+    p_ent->ordinal = 0;
+    p_ent->check_sum = 0;
+    p_ent->short_name[0] = '\\';
+    p_ent->short_name[1] = 0;
+    p_ent->small_letter_flag = 0;
+    p_ent->attr = 0x10;
+    p_ent->create_time_ms = 0;
+    p_ent->create_time = 0;
+    p_ent->create_date = 0;
+    p_ent->access_date = 0;
+    p_ent->modify_time = 0;
+    p_ent->modify_date = 0;
+    p_ent->file_size = 0;
+    p_ent->path_len = 3;
+    p_ent->start_cluster = 1;
+    p_ent->entry_sector = 0xFFFFFFFF;
+    p_ent->entry_offset = 0;
+    return 0;
+}
+
+s32 VFiPFENT_MakeRootDir(PF_VOLUME* p_vol) {
+    PF_CACHE_PAGE* p_page;
+    u32 written;
+    u32 sector;
+    s32 err;
+
+    if (p_vol == NULL) {
+        return 10;
+    }
+    switch (p_vol->bpb.fat_type) {
+    case 2:
+        VFiPFFAT_MakeRootDir(p_vol);
+        break;
+    case 0:
+    case 1:
+        err = VFiPFCACHE_AllocateDataPage(p_vol, 0xFFFFFFFF, &p_page);
+        if (err != 0) {
+            return err;
+        }
+        VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
+        for (sector = p_vol->bpb.first_root_dir_sector; sector < p_vol->bpb.first_data_sector; sector++) {
+            err = VFiPFSEC_WriteData(p_vol, p_page->p_buf, sector, 0, p_vol->bpb.bytes_per_sector, &written, 0);
+            if (err != 0) {
+                VFiPFCACHE_FreeDataPage(p_vol, p_page);
+                return err;
+            }
+            if (written != p_vol->bpb.bytes_per_sector) {
+                VFiPFCACHE_FreeDataPage(p_vol, p_page);
+                return 17;
+            }
+        }
+        VFiPFCACHE_FreeDataPage(p_vol, p_page);
+        break;
+    default:
+        return 7;
+    }
+    VFiPFVOL_LoadVolumeLabelFromBuf(lbl_80492720, p_vol);
+    return 0;
+}
+
+s32 VFiPFENT_updateEntry(PF_DIR_ENT* p_ent, u32 is_archive) {
+    u8 buf[32];
+    u32 written;
+    PF_VOLUME* p_vol;
+    s32 err;
+    if (p_ent == NULL) return 10;
+    p_vol = p_ent->p_vol;
+    if (p_vol == NULL) return 10;
+    if (p_ent->entry_sector < p_vol->bpb.first_data_sector - p_vol->bpb.num_root_dir_sectors) return 28;
+    if (p_ent->entry_sector >= p_vol->bpb.total_sectors) return 16;
+    if (p_ent->start_cluster == 1) return 14;
+    if (is_archive == 1) p_ent->attr |= 32;
+    VFiPFPATH_putShortName(buf, p_ent->short_name, p_ent->attr);
+    if (buf[0] == 0xE5) buf[0] = 5;
+    pfent_store_numeric(buf, p_ent);
+    err = VFiPFSEC_WriteData(p_vol, buf, p_ent->entry_sector, p_ent->entry_offset, 32, &written, 0);
+    if (err) return err;
+    return written != 32 ? 17 : 0;
+}
+
+s32 VFiPFENT_AdjustSFN(PF_DIR_ENT* p_ent, s8* p_short_name) {
+    u32 tail;
+    s32 err;
+    u32 index = 1;
+    while (p_short_name[index] != '~' && p_short_name[index] && index < 7) index++;
+    if (index < 7 && p_short_name[index] == '~') {
+        index++;
+        while (p_short_name[index] >= '0' && p_short_name[index] <= '9') index++;
+        if (p_short_name[index] == '.' || p_short_name[index] == 0) {
+            err = VFiPFENT_findEmptyTailSFN(p_ent, p_short_name, &tail);
+            if (err) return err;
+            if (tail != 1) VFiPFPATH_parseShortNameNumeric(p_short_name, tail);
+        }
+    }
+    return 0;
+}
+
+s32 VFiPFENT_RemoveEntry(PF_DIR_ENT* p_ent, PF_ENT_ITER* p_iter) {
+    u8 deleted[1] = { 0xE5 };
+    u32 written;
+    s32 err;
+    u32 i;
+    PF_VOLUME* p_vol;
+    p_vol = p_ent->p_vol;
+    if (p_vol == NULL) return 10;
+    if (p_ent == NULL) return 10;
+    if (p_iter == NULL) return 10;
+    if (p_ent->num_entry_LFNs && !(p_ent->small_letter_flag & 0x18)) {
+        for (i = 1; i <= p_ent->num_entry_LFNs; i++) {
+            err = VFiPFENT_ITER_Retreat(p_iter, 0);
+            if (err) return err;
+            err = VFiPFSEC_WriteData(p_vol, deleted, p_iter->sector, p_iter->offset, 1, &written, 0);
+            if (err) return err;
+            if (written != 1) return 17;
+        }
+    }
+    err = VFiPFSEC_WriteData(p_vol, deleted, p_ent->entry_sector, p_ent->entry_offset, 1, &written, 0);
+    if (err) return err;
+    if (written != 1) return 17;
+    err = VFiPFCACHE_FlushDataCacheSpecific(p_vol, NULL);
+    if (err) return err;
+    return 0;
+}
+
+u8 VFiPFENT_getcurrentDateTimeForEnt(u16* p_date, u16* p_time) {
+    PF_SYS_DATE sdate;
+    PF_SYS_TIME stime;
+
+    VFiPFSYS_TimeStamp(&sdate, &stime);
+    *p_date = (((sdate.sys_year - 1980) << 9) & 0xFE00) | ((sdate.sys_month << 5) & 0x1E0) | (sdate.sys_day & 0x1F);
+    *p_time = (((stime.sys_hour << 11) & 0xF800) | ((stime.sys_min << 5) & 0x7E0) | ((stime.sys_sec >> 1) & 0x1F));
+    return stime.sys_ms;
+}
+
+s32 VFiPFENT_RecalcEntryIterator(PF_ENT_ITER* p_iter, u32 may_allocate) {
+    PF_CACHE_PAGE* page;
+    u32 num_success;
+    u32 old_sector;
+    u32 sector;
+    u32 i;
+    s32 err;
+
+    sector = p_iter->index >> p_iter->log2_entries_per_sector;
+    old_sector = p_iter->file_sector_index;
+    if (sector != old_sector) {
+        p_iter->file_sector_index = sector;
+        err = VFiPFFAT_GetSectorSpecified(&p_iter->ffd, sector, 0, &p_iter->sector);
+        if (err != 0) return err;
+        if (p_iter->sector == 0xFFFFFFFF && may_allocate) {
+            err = VFiPFFAT_GetSectorSpecified(&p_iter->ffd, sector, 1, &p_iter->sector);
+            if (err != 0) return err;
+            if (p_iter->sector != 0xFFFFFFFF && old_sector != 0xFFFFFFFF) {
+                err = VFiPFCACHE_AllocateDataPage(p_iter->p_vol, 0xFFFFFFFF, &page);
+                if (err != 0) return err;
+                VFipf_memset(page->p_buf, 0, p_iter->p_vol->bpb.bytes_per_sector);
+                for (i = 0; i < p_iter->p_vol->bpb.sectors_per_cluster; i++) {
+                    err = VFiPFSEC_WriteData(p_iter->p_vol, page->p_buf, p_iter->sector + i, 0, p_iter->p_vol->bpb.bytes_per_sector, &num_success, 0);
+                    if (err != 0) {
+                        VFiPFCACHE_FreeDataPage(p_iter->p_vol, page);
+                        return err;
+                    }
+                    if (num_success != p_iter->p_vol->bpb.bytes_per_sector) {
+                        VFiPFCACHE_FreeDataPage(p_iter->p_vol, page);
+                        return 17;
+                    }
+                }
+                VFiPFCACHE_FreeDataPage(p_iter->p_vol, page);
+            }
+        }
+    }
+    p_iter->offset = (p_iter->index & p_iter->offset_mask) << 5;
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry_iterator.c donor; give variables real names
+s32 VFiPFENT_ITER_FindCluster(struct PF_ENT_ITER* p_iter, struct PF_DIR_ENT* p_ent, u32 cluster, u32* p_is_found) {
+    u8 attr;
+    s32 err;
+    s32 lengthName;
+    s8 filename[13];
+
+    err = 0;
+    if (p_iter == NULL || p_ent == NULL) {
+        return 0xA;
+    }
+
+    *p_is_found = 0;
+    p_ent->num_entry_LFNs = 0;
+    p_ent->ordinal = 0;
+    p_ent->check_sum = 0;
+
+    while (!VFiPFENT_ITER_IsAtLogicalEnd(p_iter)) {
+        if (err != 0) {
+            return err;
+        }
+
+        if (p_iter->buf[0] == 0xE5) {
+            p_ent->num_entry_LFNs = 0;
+            p_ent->long_name[0] = 0;
+        } else {
+            attr = p_iter->buf[11];
+            if ((attr & 0xF) == 0xF) {
+                err = VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf);
+                if (err != 0) {
+                    p_ent->num_entry_LFNs = 0;
+                    p_ent->long_name[0] = 0;
+                }
+            } else if ((attr & 0x8) != 0) {
+                p_ent->num_entry_LFNs = 0;
+                p_ent->long_name[0] = 0;
+            } else if ((attr & 0x10) == 0) {
+                p_ent->num_entry_LFNs = 0;
+                p_ent->long_name[0] = 0;
+            } else {
+                if (cluster != ((((((u32)((u16*)p_iter->buf)[10] >> 8) & 0xFF) | (((u32)((u16*)p_iter->buf)[10] << 8) & 0xFF00)) << 16) | ((((u32)((u16*)p_iter->buf)[13] << 8) & 0xFF00) | (((u32)((u16*)p_iter->buf)[13] >> 8) & 0xFF)))) {
+                    p_ent->num_entry_LFNs = 0;
+                    p_ent->long_name[0] = 0;
+                } else {
+                    *p_is_found = 1;
+                    VFiPFENT_LoadShortNameFromBuf(p_ent, p_iter->buf);
+
+                    if (p_ent->num_entry_LFNs != 0 && p_ent->ordinal == 1 && p_ent->check_sum == VFiPFENT_CalcCheckSum(p_ent)) {
+                        VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
+                        p_ent->entry_sector = p_iter->sector;
+                        p_ent->entry_offset = p_iter->offset;
+                        p_ent->p_vol = p_iter->ffd.p_vol;
+
+                        if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster != cluster) {
+                            p_ent->num_entry_LFNs = 0;
+                            p_ent->long_name[0] = 0;
+                            goto next_entry;
+                        }
+                        if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
+                            p_ent->start_cluster = 1;
+                        }
+                    }
+
+                    if ((p_iter->buf[12] & 0x18) != 0) {
+                        VFiPFPATH_getLongNameformShortName(p_ent->short_name, filename, p_iter->buf[12]);
+                        lengthName = VFiPFPATH_transformInUnicode(p_ent->long_name, filename);
+                        p_ent->num_entry_LFNs = (lengthName / 13) + ((lengthName % 13) != 0);
+                        p_ent->check_sum = VFiPFENT_CalcCheckSum(p_ent);
+                        p_ent->ordinal = 1;
+                    }
+
+                    VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
+                    p_ent->entry_sector = p_iter->sector;
+                    p_ent->entry_offset = p_iter->offset;
+                    p_ent->p_vol = p_iter->ffd.p_vol;
+
+                    return 0;
+                }
+            }
+        }
+    next_entry:
+        err = VFiPFENT_ITER_Advance_inl(p_iter, 0);
+    }
+
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry_iterator.c donor; give variables real names
+s32 VFiPFENT_ITER_DoFindEntry(struct PF_ENT_ITER* p_iter, struct PF_DIR_ENT* p_ent, struct PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_is_found, u32 is_skip) {
+    u8 attr;
+    s32 err;
+    s32 lengthName;
+    s8 filename[13];
+    u32 index_search_from;
+    u32 is_extsfn;
+
+    err = 0;
+    *p_is_found = 0;
+    is_extsfn = 0;
+
+    if (*p_iter->ffd.p_start_cluster == 1 && (VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE38, 1, 0, 3) == 0 || VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE3C, 1, 0, 3) == 0 || VFiPFSTR_StrCmp(p_pattern, lbl_8059FE40) == 0)) {
+        return 2;
+    } else {
+        if (VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE44, 1, 0, 2) == 0 || VFiPFSTR_StrCmp(p_pattern, lbl_8059FE48) == 0) {
+            if (is_skip == 0 && (*p_iter->ffd.p_start_cluster == 1 || (p_iter->ffd.p_vol->bpb.fat_type == FAT_32 && *p_iter->ffd.p_start_cluster == p_iter->ffd.p_vol->bpb.root_dir_cluster))) {
+                err = VFiPFENT_GetRootDir(p_iter->p_vol, p_ent);
+                if (err != 0) {
+                    return err;
+                }
+                is_skip = 1;
+            }
+            if (is_skip == 1) {
+                *p_is_found = 1;
+                return 0;
+            }
+        }
+
+        p_ent->num_entry_LFNs = 0;
+        p_ent->ordinal = 0;
+        p_ent->check_sum = 0;
+        p_ent->long_name[0] = 0;
+
+        if ((lbl_8053B248.setting & 2) == 2) {
+            is_extsfn = VFiPFPATH_GetExtShortNameIndex(p_pattern, &index_search_from);
+        }
+
+        if (is_extsfn == 1) {
+            err = VFiPFENT_ITER_IteratorInitialize_inl(p_iter, index_search_from - 1);
+
+            while (1) {
+                if (err) {
+                    return err;
+                }
+
+                attr = p_iter->buf[11];
+                if ((attr & 0xF) == 0xF) {
+                    err = VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf);
+                    if (err != 0) {
+                        p_ent->num_entry_LFNs = 0;
+                        p_ent->long_name[0] = 0;
+                        goto retreat;
+                    }
+                    if ((p_iter->buf[0] & 0x40) == 0) {
+                        goto retreat;
+                    }
+                } else {
+                    return 0;
+                }
+
+                err = VFiPFENT_ITER_IteratorInitialize_inl(p_iter, index_search_from);
+                if (err != 0) {
+                    return err;
+                }
+
+                attr = p_iter->buf[11];
+                if (attr == 0) {
+                    attr = 0x40;
+                }
+
+                if ((attr_required & 0x80) != 0) {
+                    attr_required &= 0x7F;
+                    attr_unwanted &= 0x7F;
+                    if ((attr_required != 0 && attr_required != (attr_required & attr)) || (attr_unwanted != 0 && attr_unwanted == (attr_unwanted & attr))) {
+                        err = -1;
+                    }
+                } else {
+                    if (attr_required != 0x7F && attr != attr_required && ((attr & attr_required) == 0 || (attr & attr_unwanted) != 0)) {
+                        err = -1;
+                    }
+                }
+
+                if (err == -1) {
+                    return 0;
+                } else if ((attr & 8) != 0) {
+                    return 3;
+                } else {
+                    VFiPFENT_LoadShortNameFromBuf(p_ent, p_iter->buf);
+                    if (!VFiPFPATH_MatchFileNameWithPattern(p_ent->short_name, p_pattern, 0)) {
+                        break;
+                    }
+                    VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
+                    p_ent->entry_sector = p_iter->sector;
+                    p_ent->entry_offset = p_iter->offset;
+                    p_ent->p_vol = p_iter->ffd.p_vol;
+
+                    if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
+                        p_ent->start_cluster = 1;
+                    }
+                    *p_is_found = 1;
+                    return 0;
+                }
+
+            retreat:
+                err = VFiPFENT_ITER_Retreat(p_iter, 0);
+            }
+        } else {
+            while (!VFiPFENT_ITER_IsAtLogicalEnd(p_iter)) {
+                if (err != 0) {
+                    return err;
+                }
+                if (p_iter->buf[0] == 0) {
+                    break;
+                }
+                if (p_iter->buf[0] == 0xE5) {
+                    p_ent->num_entry_LFNs = 0;
+                    p_ent->long_name[0] = 0;
+                } else {
+                    attr = p_iter->buf[11];
+                    if ((attr & 0xF) == 0xF) {
+                        if (VFiPFENT_LoadLFNEntryFieldsFromBuf(p_ent, p_iter->buf) != 0) {
+                            p_ent->num_entry_LFNs = 0;
+                            p_ent->long_name[0] = 0;
+                        }
+                    } else {
+                        if (attr == 0) {
+                            attr = 0x40;
+                        }
+
+                        if ((attr_required & 0x80) != 0) {
+                            attr_required &= 0x7F;
+                            attr_unwanted &= 0x7F;
+                            if ((attr_required != 0 && attr_required != (attr_required & attr)) || (attr_unwanted != 0 && attr_unwanted == (attr_unwanted & attr))) {
+                                err = -1;
+                            }
+                        } else {
+                            if (attr_required != 0x7F && attr != attr_required && ((attr & attr_required) == 0 || (attr & attr_unwanted) != 0)) {
+                                err = -1;
+                            }
+                        }
+
+                        if (err == -1) {
+                            p_ent->num_entry_LFNs = 0;
+                            p_ent->long_name[0] = 0;
+                        } else {
+                            if ((attr & 8) != 0) {
+                                p_ent->num_entry_LFNs = 0;
+                                p_ent->long_name[0] = 0;
+                            }
+                            VFiPFENT_LoadShortNameFromBuf(p_ent, p_iter->buf);
+
+                            if (p_ent->num_entry_LFNs != 0 && p_ent->ordinal == 1 && p_ent->check_sum == VFiPFENT_CalcCheckSum(p_ent) && (err = VFiPFPATH_MatchFileNameWithPattern((const s8*)p_ent->long_name, p_pattern, 1)) != 0) {
+                                VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
+                                p_ent->entry_sector = p_iter->sector;
+                                p_ent->entry_offset = p_iter->offset;
+                                p_ent->p_vol = p_iter->ffd.p_vol;
+
+                                if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
+                                    p_ent->start_cluster = 1;
+                                }
+                                *p_is_found = 1;
+                                return 0;
+                            }
+
+                            err = VFiPFPATH_MatchFileNameWithPattern(p_ent->short_name, p_pattern, 0);
+                            if (err != 0) {
+                                if ((p_iter->buf[12] & 0x18) != 0) {
+                                    VFiPFPATH_getLongNameformShortName(p_ent->short_name, filename, p_iter->buf[12]);
+                                    lengthName = VFiPFPATH_transformInUnicode(p_ent->long_name, filename);
+                                    p_ent->num_entry_LFNs = (lengthName / 13) + ((lengthName % 13) != 0);
+                                    p_ent->check_sum = VFiPFENT_CalcCheckSum(p_ent);
+                                    p_ent->ordinal = 1;
+                                }
+                                VFiPFENT_loadEntryNumericFieldsFromBuf(p_ent, p_iter->buf);
+                                p_ent->entry_sector = p_iter->sector;
+                                p_ent->entry_offset = p_iter->offset;
+                                p_ent->p_vol = p_iter->ffd.p_vol;
+
+                                if ((p_ent->attr & 0x10) != 0 && p_ent->start_cluster == 0) {
+                                    p_ent->start_cluster = 1;
+                                }
+                                *p_is_found = 1;
+                                return 0;
+                            }
+
+                            p_ent->num_entry_LFNs = 0;
+                            p_ent->long_name[0] = 0;
+                        }
+                    }
+                }
+                err = VFiPFENT_ITER_Advance_inl(p_iter, 0);
+            }
+        }
+    }
+    return 0;
+}
+
+// The common body of GetEntryOfPath and its pattern variant below: walks the tokens of a path from the root or the current
+// directory, finds each entry in turn and keeps the length of the path to the entry up to date, shortening it on "..".
+// wildcard: the last token may be a pattern, and no length is kept. no_look_last_token: stop before the last token.
+s32 fn_803B4910(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_VOLUME* p_vol, PF_STR* p_path, u32 wildcard, u32 no_look_last_token) {
+    PF_STR token;
+    PF_FAT_HINT hint;
+    PF_DIR_ENT dir_ent;
+    const s8* p_pos;
+    u32 is_found;
+    u32 cluster;
+    u32 name_len;
+    s32 err;
+
+    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE4C, 1, 1, 1) == 0) {
+        VFiPFSTR_MoveStrPos(p_path, 2);
+    }
+    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE50, 1, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_path, lbl_8059FE54, 1, 0, 1) == 0) {
+        err = VFiPFENT_GetRootDir(p_vol, p_ent);
+        if (err != 0) {
+            return err;
+        }
+        if ((u16)VFiPFSTR_StrNumChar(p_path, 1) == 1 && VFiPFSTR_StrNCmp(p_path, lbl_8059FE58, 2, 0, 1) == 0) {
+            return 0;
+        }
+    } else {
+        err = VFiPFVOL_GetCurrentDir(p_vol, p_ent);
+        if (err != 0) {
+            return err;
+        }
+    }
+
+    p_pos = VFiPFSTR_GetStrPos(p_path, 1);
+    VFiPFFAT_InitFFD(&p_iter->ffd, &hint, p_vol, &p_iter->ffd.start_cluster);
+    p_iter->ffd.start_cluster = p_ent->start_cluster;
+    VFiPFPATH_InitTokenOfPath(&token, (s8*)p_pos, VFiPFSTR_GetCodeMode(p_path));
+
+    for (err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard); token.p_head != NULL; err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard)) {
+        if (err != 0) {
+            return err;
+        }
+        if (no_look_last_token != 0 && VFiPFSTR_StrNCmp(&token, lbl_8059FE58, 2, 0, 1) == 0) {
+            break;
+        }
+        if (!(p_ent->attr & 0x10)) {
+            return 2;
+        }
+        if ((u16)VFiPFSTR_StrLen(&token) == 0) {
+            return 2;
+        }
+        p_iter->ffd.start_cluster = p_ent->start_cluster;
+        VFiPFFAT_ResetFFD(&p_iter->ffd, &p_iter->ffd.start_cluster);
+        err = pfent_iter_initialize(p_iter, 0);
+        if (err != 0) {
+            return err;
+        }
+        cluster = *p_iter->ffd.p_start_cluster;
+        name_len = 0;
+        if (VFiPFSTR_StrNCmp(&token, lbl_8059FE38, 1, 0, 3) == 0 || VFiPFSTR_StrNCmp(&token, lbl_8059FE3C, 1, 0, 3) == 0 ||
+            VFiPFSTR_StrCmp(&token, lbl_8059FE40) == 0) {
+            if (VFipf_strcmp((u8*)p_ent->short_name, (u8*)lbl_8059FE40) != 0) {
+                if (p_ent->num_entry_LFNs != 0) {
+                    name_len = VFiPFPATH_GetLengthFromUnicode(p_ent->long_name) + 1;
+                } else {
+                    name_len = VFiPFPATH_GetLengthFromShortname(p_ent->short_name) + 1;
+                }
+            }
+        }
+        err = VFiPFENT_ITER_DoFindEntry(p_iter, p_ent, &token, 0x7F, 0, &is_found, 1);
+        if (err != 0) {
+            return err;
+        }
+        if (is_found == 0) {
+            err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard);
+            if (err != 0) {
+                return err;
+            }
+            return (token.p_head == NULL) + 2;
+        }
+        if (wildcard == 0) {
+            if ((p_ent->attr & 0x10) && p_ent->start_cluster == 1) {
+                p_ent->path_len = 3;
+            } else if ((p_ent->attr & 0x10) && VFipf_strcmp((u8*)p_ent->short_name, (u8*)lbl_8059FE40) == 0) {
+                if (name_len != 0) {
+                    p_ent->path_len -= name_len;
+                } else {
+                    dir_ent.start_cluster = p_ent->start_cluster;
+                    VFiPFFAT_ResetFFD(&p_iter->ffd, &dir_ent.start_cluster);
+                    err = pfent_iter_initialize(p_iter, 0);
+                    if (err != 0) {
+                        return err;
+                    }
+                    err = VFiPFENT_ITER_FindCluster(p_iter, &dir_ent, cluster, &is_found);
+                    if (err != 0) {
+                        return err;
+                    }
+                    if (is_found == 0) {
+                        return 2;
+                    }
+                    if (dir_ent.num_entry_LFNs != 0) {
+                        p_ent->path_len -= VFiPFPATH_GetLengthFromUnicode(dir_ent.long_name) + 1;
+                    } else {
+                        p_ent->path_len -= VFiPFPATH_GetLengthFromShortname(dir_ent.short_name) + 1;
+                    }
+                }
+            } else if (!(p_ent->attr & 0x10) || p_ent->short_name[0] != '.') {
+                p_ent->path_len = p_ent->path_len + (u16)VFiPFSTR_StrNumChar(&token, 1) + 1;
+                if (VFiPFSTR_StrNCmp(&token, lbl_8059FE58, 2, 0, 1) != 0) {
+                    p_ent->path_len -= (u16)VFiPFSTR_StrNumChar(&token, 2);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+s32 VFiPFENT_ITER_IteratorInitialize(PF_ENT_ITER* p_iter, u32 index_start_from) {
+    u32 num_success;
+    s32 err;
+    u32 index;
+    s32 status;
+    s32 read_err;
+    u8 log2;
+
+    p_iter->p_vol = p_iter->ffd.p_vol;
+    if (p_iter->p_vol == NULL)
+        return 10;
+
+    index = p_iter->index;
+    log2 = p_iter->p_vol->bpb.log2_bytes_per_sector - 5;
+    p_iter->file_sector_index = 0xFFFFFFFF;
+    p_iter->index = index_start_from;
+    p_iter->log2_entries_per_sector = log2;
+    p_iter->offset_mask = (1 << p_iter->log2_entries_per_sector) - 1;
+
+    err = VFiPFENT_RecalcEntryIterator(p_iter, 0);
+    if (err != 0) {
+        p_iter->index = index;
+        VFiPFENT_RecalcEntryIterator(p_iter, 0);
+    } else {
+        if (p_iter->sector == 0xFFFFFFFF) {
+            status = 16;
+        } else {
+            read_err = VFiPFSEC_ReadData(p_iter->p_vol, p_iter->buf, p_iter->sector, p_iter->offset, 32, &num_success, 0);
+            status = 17;
+            if (num_success == 32)
+                status = read_err;
+        }
+        err = status != 0 ? status : 0;
+    }
+
+    return err;
+}
+
+u32 VFiPFENT_ITER_IsAtLogicalEnd(PF_ENT_ITER* p_iter) {
+    u32 sector_index;
+    u32 index;
+    s32 err;
+
+    if (p_iter->sector == 0xFFFFFFFF || p_iter->buf[0] == 0 || p_iter->index >= 999999) {
+        sector_index = p_iter->file_sector_index;
+        index = p_iter->index;
+        p_iter->index = (sector_index + 1) << p_iter->log2_entries_per_sector;
+        err = VFiPFENT_RecalcEntryIterator(p_iter, 0);
+        if (err != 0) {
+            p_iter->index = index;
+            p_iter->file_sector_index = sector_index;
+            return 1;
+        }
+        if (p_iter->sector != 0xFFFFFFFF) {
+            return pfent_iter_read(p_iter) != 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+s32 VFiPFENT_ITER_Advance(PF_ENT_ITER* p_iter, u32 may_allocate) {
+    return pfent_iter_advance(p_iter, may_allocate);
+}
+
+// TODO: clean up - body adapted from the ogws pf_entry_iterator.c donor; give variables real names
+s32 VFiPFENT_ITER_Retreat(struct PF_ENT_ITER* p_iter, u32 may_allocate) {
+    u32 before_cluster;
+    u32 cur_cluster;
+    s32 err;
+
+    if (p_iter == NULL) {
+        return 0xA;
+    }
+    if (p_iter->index == 0) {
+        return 0;
+    }
+    if (p_iter->file_sector_index != (p_iter->index - 1) >> p_iter->log2_entries_per_sector) {
+        cur_cluster = ((p_iter->sector - p_iter->p_vol->bpb.first_data_sector) >> p_iter->p_vol->bpb.log2_sectors_per_cluster) + 2;
+        if ((p_iter->file_sector_index % p_iter->p_vol->bpb.sectors_per_cluster == 0) || p_iter->p_vol->bpb.sectors_per_cluster == 1) {
+            if (p_iter->p_vol->bpb.fat_type == FAT_32 || (*p_iter->ffd.p_start_cluster > 1 && p_iter->p_vol->bpb.first_data_sector <= p_iter->sector)) {
+                err = VFiPFFAT_GetBeforeChain(p_iter->p_vol, cur_cluster, cur_cluster, &before_cluster);
+                if (err != 0) {
+                    return err;
+                }
+                if (before_cluster == 0xFFFFFFFF) {
+                    return 0xE;
+                }
+            } else {
+                before_cluster = *p_iter->ffd.p_start_cluster;
+            }
+        } else {
+            before_cluster = cur_cluster;
+        }
+
+        p_iter->index--;
+        p_iter->file_sector_index--;
+
+        if (p_iter->p_vol->bpb.fat_type == FAT_32 || (*p_iter->ffd.p_start_cluster > 1 && p_iter->p_vol->bpb.first_data_sector <= p_iter->sector)) {
+            p_iter->sector = p_iter->p_vol->bpb.first_data_sector + ((before_cluster - 2) << p_iter->p_vol->bpb.log2_sectors_per_cluster) + (p_iter->file_sector_index & (p_iter->p_vol->bpb.sectors_per_cluster - 1));
+        } else {
+            p_iter->sector--;
+        }
+
+        p_iter->offset = (p_iter->index & p_iter->offset_mask) << 5;
+        return VFiPFENT_ITER_MoveTo_inl(p_iter, p_iter->index, may_allocate);
+    } else {
+        return VFiPFENT_ITER_MoveTo_inl(p_iter, p_iter->index - 1, may_allocate);
+    }
+}
+
+s32 fn_803B555C(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_STR* p_pattern, u8 attr_required, u8 attr_unwanted, u32* p_is_found, u32 is_skip) {
+    s32 err;
+
+    if (p_ent == NULL) {
+        return 10;
+    }
+    if (p_pattern->p_head == NULL) {
+        return 10;
+    }
+    if (VFiPFSTR_StrLen(p_pattern) == 0) {
+        return 10;
+    }
+    if (p_is_found == NULL) {
+        return 10;
+    }
+    *p_is_found = 0;
+    if ((attr_required & attr_unwanted) != 0) {
+        return 10;
+    }
+    err = VFiPFENT_ITER_DoFindEntry(p_iter, p_ent, p_pattern, attr_required, attr_unwanted, p_is_found, is_skip);
+    return err != 0 ? err : 0;
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFENT_ITER_GetEntryOfPath(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_VOLUME* p_vol, PF_STR* p_path, u32 no_look_last_token) {
+    return fn_803B4910(p_iter, p_ent, p_vol, p_path, 0, no_look_last_token);
+}
+
+// TODO: clean up, give variables real names
+s32 fn_803B5644(PF_ENT_ITER* p_iter, PF_DIR_ENT* p_ent, PF_VOLUME* p_vol, PF_STR* p_path) {
+    return fn_803B4910(p_iter, p_ent, p_vol, p_path, 1, 1);
+}
+
+s32 VFiPFFAT_ReadFATSector(PF_VOLUME* p_vol, PF_CACHE_PAGE** p_page, u32 cluster) {
+    u32 offset;
+    s32 err;
+    u32 fat_idx;
+    u32 sector;
+    s32 action;
+
+    switch (p_vol->bpb.fat_type) {
+    case 0:
+        offset = (u16)(cluster + (cluster >> 1));
+        break;
+    case 1:
+        offset = cluster << 1;
+        break;
+    case 2:
+        offset = cluster << 2;
+        break;
+    default:
+        return 15;
+    }
+    fat_idx = 1;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    if (p_vol->bpb.ext_flags & 0x80) {
+        fat_idx = p_vol->bpb.ext_flags & 7;
+    }
+    do {
+        err = VFiPFCACHE_ReadFATPage(p_vol, sector, p_page);
+        if (err == 0x1000 && p_vol->p_callback != NULL) {
+            action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+            if (action == 0) {
+                continue;
+            }
+            if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_idx < p_vol->bpb.num_active_FATs) {
+                sector += p_vol->bpb.sectors_per_FAT;
+                fat_idx++;
+                continue;
+            }
+        }
+        if (err != 0) {
+            return err;
+        }
+    } while (err != 0);
+    return err;
+}
+
+s32 VFiPFFAT_SearchForNumFreeClusters(PF_VOLUME* p_vol, u32 start_cluster, u32 end_cluster, u32 num_cluster, u32* p_start_free_cluster, u32* p_last_free_cluster) {
+    u32 limit;
+    u32 num_free;
+    u32 best_start;
+    u32 best_num;
+    u32 wrapped;
+    u32 first_cluster;
+    u32 value;
+    PF_CACHE_PAGE* p_page;
+    s32 err;
+
+    *p_start_free_cluster = 0xFFFFFFFF;
+    *p_last_free_cluster = 0xFFFFFFFF;
+    wrapped = 0;
+    num_free = 0;
+    best_start = 0xFFFFFFFF;
+    limit = p_vol->bpb.num_clusters + 2;
+    best_num = 0;
+    if (start_cluster < 2 || start_cluster >= limit) {
+        start_cluster = 2;
+    }
+    if (end_cluster < 2 || end_cluster >= limit) {
+        end_cluster = limit - 1;
+    }
+    first_cluster = start_cluster;
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_cluster);
+    if (err != 0) {
+        return err;
+    }
+    p_page->option = 0;
+
+    while (start_cluster <= end_cluster) {
+        if (limit <= start_cluster) {
+            start_cluster = 2;
+        }
+        switch (p_vol->bpb.fat_type) {
+        case FAT_12:
+            err = VFiPFFAT12_ReadFATEntryPage(p_vol, (u16)start_cluster, &value, &p_page);
+            break;
+        case FAT_16:
+            err = VFiPFFAT16_ReadFATEntryPage(p_vol, start_cluster, &value, &p_page);
+            break;
+        case FAT_32:
+            err = VFiPFFAT32_ReadFATEntryPage(p_vol, start_cluster, &value, &p_page);
+            break;
+        default:
+            err = 0xF;
+            break;
+        }
+        if (err != 0) {
+            return err;
+        }
+        if (value == 0) {
+            if (*p_start_free_cluster == 0xFFFFFFFF) {
+                *p_start_free_cluster = start_cluster;
+            }
+            num_free++;
+            if (num_free >= num_cluster) {
+                *p_last_free_cluster = start_cluster;
+                return 0;
+            }
+        } else {
+            if (best_num < num_free) {
+                best_start = *p_start_free_cluster;
+                best_num = num_free;
+            }
+            *p_start_free_cluster = 0xFFFFFFFF;
+            num_free = 0;
+        }
+        start_cluster++;
+        if (wrapped == 0 && num_free == 0 && start_cluster > 2 && start_cluster == end_cluster) {
+            end_cluster = first_cluster;
+            start_cluster = 2;
+            wrapped = 1;
+        }
+    }
+
+    if (best_num < num_free) {
+        best_start = *p_start_free_cluster;
+        best_num = num_free;
+    }
+    if (best_num != 0) {
+        *p_start_free_cluster = best_start;
+        *p_last_free_cluster = (best_num + best_start) - 1;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_FindClusterLink(PF_FFD* p_ffd, u32 chain_index, u32* p_cluster, u32* is_found) {
+    u32 next_cluster = 0xFFFFFFFF;
+    PF_CACHE_PAGE* p_page;
+    u32 cluster;
+    u32 remaining;
+    u32 index;
+    s32 err;
+
+    *is_found = 0;
+    if (p_ffd->cluster_link.position == 0) return 0;
+    if (p_ffd->cluster_link.save_index >= chain_index) {
+        index = chain_index / (p_ffd->cluster_link.interval + 1);
+        remaining = chain_index % (p_ffd->cluster_link.interval + 1);
+        if (remaining == 0) {
+            *p_cluster = p_ffd->cluster_link.buffer[index];
+            *is_found = 1;
+        } else {
+            cluster = p_ffd->cluster_link.buffer[index];
+            err = VFiPFFAT_ReadFATSector(p_ffd->p_vol, &p_page, cluster);
+            if (err != 0) return err;
+            while (remaining != 0) {
+                switch (p_ffd->p_vol->bpb.fat_type) {
+                case FAT_12:
+                    err = VFiPFFAT12_ReadFATEntryPage(p_ffd->p_vol, (u16)cluster, &next_cluster, &p_page);
+                    break;
+                case FAT_16:
+                    err = VFiPFFAT16_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
+                    break;
+                case FAT_32:
+                    err = VFiPFFAT32_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
+                    break;
+                default:
+                    err = 15;
+                    break;
+                }
+                if (err != 0) return err;
+                cluster = next_cluster;
+                if (cluster == 0) return 13;
+                remaining--;
+            }
+            if (next_cluster == 0) return 13;
+            if (next_cluster == lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) return 0;
+            *p_cluster = next_cluster;
+            *is_found = 1;
+        }
+    } else {
+        return 0;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_FindClusterLinkPage(PF_FFD* p_ffd, u32 chain_index, u32* p_cluster, u32* is_found, PF_CACHE_PAGE* p_page) {
+    u32 next_cluster = 0xFFFFFFFF;
+    u32 remaining;
+    u32 cluster;
+    u32 index;
+    s32 err;
+
+    *is_found = 0;
+    if (p_ffd->cluster_link.position == 0) return 0;
+    if (p_ffd->cluster_link.save_index >= chain_index) {
+        index = chain_index / (p_ffd->cluster_link.interval + 1);
+        remaining = chain_index % (p_ffd->cluster_link.interval + 1);
+        if (remaining == 0) {
+            *p_cluster = p_ffd->cluster_link.buffer[index];
+            *is_found = 1;
+        } else {
+            cluster = p_ffd->cluster_link.buffer[index];
+            while (remaining != 0) {
+                switch (p_ffd->p_vol->bpb.fat_type) {
+                case FAT_12:
+                    err = VFiPFFAT12_ReadFATEntryPage(p_ffd->p_vol, (u16)cluster, &next_cluster, &p_page);
+                    break;
+                case FAT_16:
+                    err = VFiPFFAT16_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
+                    break;
+                case FAT_32:
+                    err = VFiPFFAT32_ReadFATEntryPage(p_ffd->p_vol, cluster, &next_cluster, &p_page);
+                    break;
+                default:
+                    err = 15;
+                    break;
+                }
+                if (err != 0) return err;
+                cluster = next_cluster;
+                if (cluster == 0) return 13;
+                remaining--;
+            }
+            if (next_cluster == 0) return 13;
+            if (next_cluster == lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) return 0;
+            *p_cluster = next_cluster;
+            *is_found = 1;
+        }
+    } else {
+        return 0;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_ReadClusterPage(PF_FFD* p_ffd, u32 cluster, u32 chain_index, u32* p_next_cluster, u32* p_use_clstlnk, PF_CACHE_PAGE** pp_page) {
+    s32 err;
+    u32 next_cluster;
+
+    *p_next_cluster = 0xFFFFFFFF;
+    if (p_ffd->cluster_link.buffer != NULL && *p_use_clstlnk == 1) {
+        err = VFiPFFAT_FindClusterLinkPage(p_ffd, chain_index, p_next_cluster, p_use_clstlnk, *pp_page);
+        if (err != 0) return err;
+    }
+    if (p_ffd->cluster_link.buffer == NULL || *p_use_clstlnk == 0) {
+        switch (p_ffd->p_vol->bpb.fat_type) {
+        case FAT_12:
+            err = VFiPFFAT12_ReadFATEntryPage(p_ffd->p_vol, (u16)cluster, p_next_cluster, pp_page);
+            break;
+        case FAT_16:
+            err = VFiPFFAT16_ReadFATEntryPage(p_ffd->p_vol, cluster, p_next_cluster, pp_page);
+            break;
+        case FAT_32:
+            err = VFiPFFAT32_ReadFATEntryPage(p_ffd->p_vol, cluster, p_next_cluster, pp_page);
+            break;
+        default:
+            err = 15;
+            break;
+        }
+        if (err != 0) return err;
+        next_cluster = *p_next_cluster;
+        if (next_cluster == 0) return 13;
+        if (next_cluster == 0xFFFFFFFF) return 6;
+        if (p_ffd->cluster_link.buffer != NULL && next_cluster != lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2 &&
+            p_ffd->cluster_link.max_count > p_ffd->cluster_link.position && p_ffd->cluster_link.max_count != 0) {
+            if (chain_index == p_ffd->cluster_link.position * (p_ffd->cluster_link.interval + 1)) {
+                p_ffd->cluster_link.interval_offset = 0;
+                p_ffd->cluster_link.buffer[p_ffd->cluster_link.position] = next_cluster;
+                p_ffd->cluster_link.position++;
+            } else {
+                p_ffd->cluster_link.interval_offset++;
+            }
+            p_ffd->cluster_link.save_index = chain_index;
+        }
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_WriteCluster(PF_FFD* p_ffd, u32 cluster, u32 chain_index, u32 next_cluster, u32 use_clstlnk) {
+    u32 index;
+    u32 interval;
+    u32 found_cluster;
+    u32* buffer;
+    s32 err;
+
+    switch (p_ffd->p_vol->bpb.fat_type) {
+    case FAT_12:
+        if (next_cluster > 0xFFF) err = 16;
+        else err = VFiPFFAT12_WriteFATEntry(p_ffd->p_vol, (u16)cluster, (u16)next_cluster);
+        break;
+    case FAT_16:
+        if (next_cluster > 0xFFFF) err = 16;
+        else err = VFiPFFAT16_WriteFATEntry(p_ffd->p_vol, cluster, next_cluster);
+        break;
+    case FAT_32:
+        if (next_cluster > 0xFFFFFFF) err = 16;
+        else err = VFiPFFAT32_WriteFATEntry(p_ffd->p_vol, cluster, next_cluster);
+        break;
+    default:
+        err = 15;
+        break;
+    }
+    if (err != 0) return err;
+    buffer = p_ffd->cluster_link.buffer;
+    if (buffer != NULL && use_clstlnk == 1) {
+        if (next_cluster == 0) {
+            interval = p_ffd->cluster_link.interval + 1;
+            index = chain_index / interval;
+            if (p_ffd->cluster_link.max_count >= index) {
+                if (chain_index % interval == 0) buffer[index] = 0;
+                if (p_ffd->cluster_link.save_index >= chain_index) {
+                    p_ffd->cluster_link.save_index = chain_index - 1;
+                    p_ffd->cluster_link.position = (chain_index - 1) / (p_ffd->cluster_link.interval + 1);
+                    p_ffd->cluster_link.interval_offset = (chain_index - 1) % (p_ffd->cluster_link.interval + 1);
+                }
+            }
+        } else if (cluster != lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) {
+            err = VFiPFFAT_FindClusterLink(p_ffd, chain_index, &found_cluster, &use_clstlnk);
+            if (err != 0) return err;
+            if (!use_clstlnk && p_ffd->cluster_link.max_count > p_ffd->cluster_link.position && p_ffd->cluster_link.max_count != 0) {
+                if (chain_index == p_ffd->cluster_link.position * (p_ffd->cluster_link.interval + 1)) {
+                    p_ffd->cluster_link.interval_offset = 0;
+                    p_ffd->cluster_link.buffer[p_ffd->cluster_link.position] = cluster;
+                    p_ffd->cluster_link.position++;
+                } else {
+                    p_ffd->cluster_link.interval_offset++;
+                }
+                p_ffd->cluster_link.save_index = chain_index;
+            }
+        }
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_WriteClusterPage(PF_FFD* p_ffd, u32 cluster, u32 chain_index, u32 next_cluster, u32 use_clstlnk, PF_CACHE_PAGE** p_page) {
+    u32 index;
+    u32 interval;
+    u32 found_cluster;
+    u32* buffer;
+    s32 err;
+
+    switch (p_ffd->p_vol->bpb.fat_type) {
+    case FAT_12:
+        if (next_cluster > 0xFFF) err = 16;
+        else err = VFiPFFAT12_WriteFATEntryPage(p_ffd->p_vol, (u16)cluster, (u16)next_cluster, p_page);
+        break;
+    case FAT_16:
+        if (next_cluster > 0xFFFF) err = 16;
+        else err = VFiPFFAT16_WriteFATEntryPage(p_ffd->p_vol, cluster, next_cluster, p_page);
+        break;
+    case FAT_32:
+        if (next_cluster > 0xFFFFFFF) err = 16;
+        else err = VFiPFFAT32_WriteFATEntryPage(p_ffd->p_vol, cluster, next_cluster, p_page);
+        break;
+    default:
+        err = 15;
+        break;
+    }
+    switch (err) { case 0: break; default: return err; }
+    buffer = p_ffd->cluster_link.buffer;
+    if (buffer != NULL && use_clstlnk == 1) {
+        if (next_cluster == 0) {
+            interval = p_ffd->cluster_link.interval + 1;
+            index = chain_index / interval;
+            if (p_ffd->cluster_link.max_count >= index) {
+                if (chain_index % interval == 0) buffer[index] = 0;
+                if (p_ffd->cluster_link.save_index >= chain_index) {
+                    p_ffd->cluster_link.save_index = chain_index - 1;
+                    p_ffd->cluster_link.position = (chain_index - 1) / (p_ffd->cluster_link.interval + 1);
+                    p_ffd->cluster_link.interval_offset = (chain_index - 1) % (p_ffd->cluster_link.interval + 1);
+                }
+            }
+        } else if (cluster != lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2) {
+            err = VFiPFFAT_FindClusterLinkPage(p_ffd, chain_index, &found_cluster, &use_clstlnk, *p_page);
+            switch (err) { case 0: break; default: return err; }
+            if (!use_clstlnk && p_ffd->cluster_link.max_count > p_ffd->cluster_link.position && p_ffd->cluster_link.max_count != 0) {
+                if (chain_index == p_ffd->cluster_link.position * (p_ffd->cluster_link.interval + 1)) {
+                    p_ffd->cluster_link.interval_offset = 0;
+                    p_ffd->cluster_link.buffer[p_ffd->cluster_link.position] = cluster;
+                    p_ffd->cluster_link.position++;
+                } else {
+                    p_ffd->cluster_link.interval_offset++;
+                }
+                p_ffd->cluster_link.save_index = chain_index;
+            }
+        }
+    }
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
+s32 VFiPFFAT_DoAllocateChain(struct PF_FFD* p_ffd, u32 chain_len, u32 chain_index, u32* p_chain_start, u32* p_last_allocated) {
+    struct PF_VOLUME* p_vol;
+    u32 eoc2;
+    enum FatType fat_type;
+    u32 first_allocated_cluster;
+    u32 last_allocated_cluster;
+    u32 start_cluster;
+    s32 err;
+    struct PF_CACHE_PAGE* p_page;
+
+    s32 i;
+
+    p_vol = p_ffd->p_vol;
+    fat_type = p_vol->bpb.fat_type;
+    eoc2 = lbl_804169B0[fat_type].eoc2;
+    *p_chain_start = -1;
+    *p_last_allocated = -1;
+    last_allocated_cluster = -1;
+
+    err = VFiPFFAT_SearchForNumFreeClusters(p_vol, p_vol->last_free_cluster, -1, chain_len, &first_allocated_cluster, &last_allocated_cluster);
+    if (err) {
+        return err;
+    }
+    if (first_allocated_cluster == -1) {
+        return 0;
+    }
+
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, first_allocated_cluster);
+    if (err) {
+        return err;
+    }
+
+    p_page->option = 0;
+    for (i = first_allocated_cluster; i < last_allocated_cluster; i++) {
+        err = VFiPFFAT_WriteClusterPage(p_ffd, i, chain_index, i + 1, 1, &p_page);
+        if (err) {
+            return err;
+        }
+        if ((p_vol->fsi_flag & 4) && p_vol->num_free_clusters != -1 && p_vol->num_free_clusters != 0) {
+            if (p_vol->bpb.fat_type != FAT_32 || last_allocated_cluster != p_vol->bpb.root_dir_cluster) {
+                p_vol->num_free_clusters--;
+            }
+        }
+        if (*p_chain_start == -1) {
+            *p_chain_start = i;
+        }
+        *p_last_allocated = i;
+        chain_index++;
+    }
+
+    if (last_allocated_cluster != -1) {
+        err = VFiPFFAT_WriteClusterPage(p_ffd, last_allocated_cluster, chain_index, eoc2, 1, &p_page);
+        if (err) {
+            return err;
+        }
+        if (*p_chain_start == -1) {
+            *p_chain_start = i;
+        }
+        *p_last_allocated = i;
+        if (p_vol->num_free_clusters != -1 && p_vol->num_free_clusters != 0) {
+            if (p_vol->bpb.fat_type != FAT_32 || last_allocated_cluster != p_vol->bpb.root_dir_cluster) {
+                p_vol->num_free_clusters--;
+            }
+        }
+    }
+
+    p_vol->last_free_cluster = last_allocated_cluster + 1;
+    p_ffd->last_cluster.num_last_cluster = last_allocated_cluster;
+    p_ffd->last_cluster.max_chain_index = chain_index;
+    *p_last_allocated = last_allocated_cluster;
+
+    err = VFiPFFAT_UpdateFATEntry_inl(p_vol, p_page);
+    if (err != 0) {
+        return err;
+    }
+
+    if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
+        if (VFiPFFAT_RefreshFSINFO_inl(p_vol)) {
+            p_vol->num_free_clusters = -1;
+            p_vol->fsi_flag &= ~4;
+        }
+    }
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
+s32 VFiPFFAT_GetClusterInChain(struct PF_FFD* p_ffd, u32 chain_index, u32 mode, u32 num_cluster, u32* locate_start, u32* locate_end) {
+    s32 err;
+    u32 bad;
+    u32 eoc1;
+    u32 current_cluster;
+    u32 next_cluster;
+    u32 trace_cnt;
+    u32 append_cnt;
+    u32 search_index;
+    u32* p_chain_start;
+    u32 chain_start;
+    u32 check_use;
+    struct PF_CACHE_PAGE* p_page;
+
+    p_page = 0;
+    bad = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].bad;
+    eoc1 = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc1;
+    *locate_end = -1;
+    *locate_start = -1;
+
+    if (p_ffd->last_access_cluster.chain_index != 0 && p_ffd->last_access_cluster.chain_index <= chain_index) {
+        chain_start = p_ffd->last_access_cluster.cluster;
+        p_chain_start = &chain_start;
+        trace_cnt = chain_index - p_ffd->last_access_cluster.chain_index;
+        search_index = p_ffd->last_access_cluster.chain_index + 1;
+    } else {
+        p_chain_start = p_ffd->p_start_cluster;
+        trace_cnt = chain_index;
+        search_index = 1;
+    }
+
+    current_cluster = *p_chain_start;
+    next_cluster = *p_chain_start;
+
+    if (mode == 2) {
+        if (trace_cnt != 0 && num_cluster != 0) {
+            trace_cnt += num_cluster - 1;
+        } else {
+            trace_cnt = num_cluster;
+        }
+        append_cnt = trace_cnt;
+        if (p_ffd->last_cluster.num_last_cluster != 0) {
+            trace_cnt = 0;
+            append_cnt = p_ffd->last_cluster.max_chain_index + num_cluster - chain_index;
+            current_cluster = p_ffd->last_cluster.num_last_cluster;
+            next_cluster = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2;
+            search_index = p_ffd->last_cluster.max_chain_index + 1;
+        }
+    } else {
+        if (mode == 1 && current_cluster == 0) {
+            trace_cnt++;
+        }
+        append_cnt = trace_cnt;
+    }
+
+    if (trace_cnt != 0) {
+        err = VFiPFFAT_ReadFATSector(p_ffd->p_vol, &p_page, current_cluster);
+        if (err) {
+            return err;
+        }
+        p_page->option = 0;
+        check_use = 1;
+
+        while (trace_cnt-- != 0 && current_cluster < bad) {
+            if (current_cluster != 0) {
+                err = VFiPFFAT_ReadClusterPage(p_ffd, current_cluster, search_index, &next_cluster, &check_use, &p_page);
+                if (err != 0 && next_cluster != (u32)-1) {
+                    return err;
+                }
+            } else {
+                search_index--;
+                next_cluster = lbl_804169B0[p_ffd->p_vol->bpb.fat_type].eoc2;
+            }
+
+            if ((next_cluster < 2 || next_cluster >= (p_ffd->p_vol->bpb.num_clusters + 2)) && next_cluster < eoc1) {
+                return 14;
+            }
+
+            if (mode != 0 && next_cluster >= eoc1) {
+                break;
+            }
+
+            current_cluster = next_cluster;
+            search_index++;
+        }
+        append_cnt = trace_cnt;
+    }
+
+    if (mode != 0 && next_cluster >= eoc1) {
+        *locate_start = 0;
+        err = VFiPFFAT_AllocateChain_inl(p_ffd, append_cnt + 1, search_index, locate_start, &next_cluster);
+        if (err) {
+            return err;
+        }
+        if (next_cluster == -1) {
+            return 6;
+        }
+        if (*p_chain_start == 0) {
+            *p_chain_start = *locate_start;
+        } else {
+            err = VFiPFFAT_WriteCluster(p_ffd, current_cluster, search_index - 1, *locate_start, 1);
+            if (err) {
+                return err;
+            }
+        }
+        current_cluster = next_cluster;
+    }
+
+    *locate_end = current_cluster;
+    return 0;
+}
+
+s32 VFiPFFAT_GetClusterContinuousSectorInChain(PF_FFD* p_ffd, u32 initial_cluster, u32 chain_index, u32 size, u32* p_num_sector) {
+    PF_VOLUME* p_vol;
+    u32 next_cluster;
+    u32 chk_clstlnk;
+    PF_CACHE_PAGE* p_page;
+    s32 err;
+    u32 cluster;
+
+    cluster = initial_cluster;
+    p_vol = p_ffd->p_vol;
+    next_cluster = 0xFFFFFFFF;
+    chk_clstlnk = 1;
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, cluster);
+    if (err != 0) {
+        return err;
+    }
+    while (next_cluster != 0) {
+        err = VFiPFFAT_ReadClusterPage(p_ffd, cluster, chain_index, &next_cluster, &chk_clstlnk, &p_page);
+        if (err != 0) {
+            return err;
+        }
+        if (cluster + 1 != next_cluster) {
+            if (next_cluster == lbl_804169B0[p_vol->bpb.fat_type].eoc2) {
+                p_ffd->last_cluster.num_last_cluster = cluster;
+                p_ffd->last_cluster.max_chain_index = chain_index - 1;
+            }
+            break;
+        }
+        p_ffd->p_hint->chain_index++;
+        p_ffd->p_hint->cluster = next_cluster;
+        *p_num_sector += p_vol->bpb.sectors_per_cluster;
+        if ((*p_num_sector << p_vol->bpb.log2_bytes_per_sector) >= size) {
+            break;
+        }
+        cluster = next_cluster;
+        chain_index++;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_GetClusterAllocatedInChain(PF_FFD* p_ffd, u32 initial_cluster, u32 chain_index, u32 size, u32* p_num_clusters) {
+    PF_VOLUME* p_vol;
+    u32 next_cluster;
+    u32 cluster;
+    u32 chk_clstlnk;
+    s32 err;
+    PF_CACHE_PAGE* p_page;
+    u32 bytes;
+
+    cluster = initial_cluster;
+    p_vol = p_ffd->p_vol;
+    next_cluster = 0xFFFFFFFF;
+    chk_clstlnk = 1;
+    bytes = 0;
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, cluster);
+    if (err != 0) {
+        return err;
+    }
+    while (next_cluster != 0) {
+        bytes += p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
+        (*p_num_clusters)++;
+        if (bytes >= size) {
+            break;
+        }
+        err = VFiPFFAT_ReadClusterPage(p_ffd, cluster, chain_index, &next_cluster, &chk_clstlnk, &p_page);
+        if (err != 0) {
+            return err;
+        }
+        if (next_cluster == lbl_804169B0[p_vol->bpb.fat_type].eoc2) {
+            p_ffd->last_cluster.num_last_cluster = cluster;
+            p_ffd->last_cluster.max_chain_index = chain_index - 1;
+            break;
+        }
+        cluster = next_cluster;
+        chain_index++;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_GetClusterSpecified(PF_FFD* p_ffd, u32 chain_index, u32 may_allocate, u32* p_cluster) {
+    PF_FAT_HINT* p_hint;
+    PF_VOLUME* p_vol;
+    s32 err;
+    u32 found;
+    u32 fat_type;
+
+    p_vol = p_ffd->p_vol;
+    fat_type = p_vol->bpb.fat_type;
+    p_hint = p_ffd->p_hint;
+    if (*p_ffd->p_start_cluster == 0 && !may_allocate) {
+        *p_cluster = 0xFFFFFFFF;
+        return 0;
+    }
+    if (*p_ffd->p_start_cluster == 1) {
+        if (fat_type <= 1) {
+            *p_cluster = 0xFFFFFFFF;
+            return 0;
+        }
+        *p_ffd->p_start_cluster = p_vol->bpb.root_dir_cluster;
+    }
+    if (p_ffd->cluster_link.buffer != NULL && !may_allocate) {
+        err = VFiPFFAT_FindClusterLink(p_ffd, chain_index, p_cluster, &found);
+        if (err != 0) return err;
+        if (found == 1) {
+            p_hint->file_version = p_ffd->file_version;
+            p_hint->chain_index = chain_index;
+            p_hint->cluster = *p_cluster;
+            return 0;
+        }
+    }
+    err = vffat_specify_cluster(p_ffd, chain_index, may_allocate, p_cluster);
+    if (err != 0) return err;
+    if (*p_cluster == 0xFFFFFFFF) return 0;
+    p_hint->file_version = p_ffd->file_version;
+    p_hint->chain_index = chain_index;
+    p_hint->cluster = *p_cluster;
+    return 0;
+}
+
+s32 VFiPFFAT_GetClusterAllocated(PF_FFD* p_ffd, u32 chain_index, u32 num_cluster, u32* p_cluster, u32* p_num_cluster) {
+    PF_FAT_HINT* p_hint;
+    PF_VOLUME* p_vol;
+    s32 err;
+    u32 fat_type;
+
+    p_vol = p_ffd->p_vol;
+    fat_type = p_vol->bpb.fat_type;
+    p_hint = p_ffd->p_hint;
+    if (*p_ffd->p_start_cluster == 1) {
+        if (fat_type <= 1) {
+            *p_cluster = 0xFFFFFFFF;
+            return 0;
+        }
+        *p_ffd->p_start_cluster = p_vol->bpb.root_dir_cluster;
+    }
+    err = vffat_allocate_cluster(p_ffd, chain_index, num_cluster, p_cluster, p_num_cluster);
+    if (err != 0) return err;
+    if (*p_cluster == 0xFFFFFFFF) return 0;
+    p_hint->file_version = p_ffd->file_version;
+    p_hint->chain_index = chain_index;
+    p_hint->cluster = *p_cluster;
+    return 0;
+}
+
+s32 VFiPFFAT_GetSector(PF_FFD* p_ffd, u32 file_sector_index, u32 mode, u32 size, u32* p_sector, u32* p_num_sector) {
+    u32 cluster;
+    u32 num_cluster = 0;
+    PF_VOLUME* p_vol;
+    u32 fat_type;
+    u32 num_sector;
+    u32 chain_index;
+    s32 err;
+
+    p_vol = p_ffd->p_vol;
+    fat_type = p_vol->bpb.fat_type;
+    if (*p_ffd->p_start_cluster == 1 && fat_type <= 1) {
+        err = vffat_root_sector(p_vol, file_sector_index, p_sector);
+        return err != 0 ? err : 0;
+    }
+    chain_index = file_sector_index >> p_vol->bpb.log2_sectors_per_cluster;
+    if (mode == 2) {
+        num_sector = (size >> p_vol->bpb.log2_bytes_per_sector) + ((size & (p_vol->bpb.bytes_per_sector - 1)) != 0);
+        err = VFiPFFAT_GetClusterAllocated(p_ffd, chain_index,
+            (num_sector >> p_vol->bpb.log2_sectors_per_cluster) + (((p_vol->bpb.sectors_per_cluster - 1) & num_sector) != 0), &cluster, &num_cluster);
+        if (err != 0) return err;
+        *p_num_sector = num_cluster << p_vol->bpb.log2_sectors_per_cluster;
+    } else {
+        err = VFiPFFAT_GetClusterSpecified(p_ffd, chain_index, mode, &cluster);
+        if (err != 0) return err;
+        *p_num_sector = 1 << p_vol->bpb.log2_sectors_per_cluster;
+    }
+    if (cluster == 0xFFFFFFFF) {
+        *p_sector = 0xFFFFFFFF;
+        return 0;
+    }
+    *p_sector = p_vol->bpb.first_data_sector + ((cluster - 2) << p_vol->bpb.log2_sectors_per_cluster) + (file_sector_index & (p_vol->bpb.sectors_per_cluster - 1));
+    return 0;
+}
+
+s32 VFiPFFAT_UpdateFATEntry(PF_VOLUME* p_vol, PF_CACHE_PAGE* p_page) {
+    s32 err = 0;
+
+    if ((p_page->stat & 2) == 2) {
+        err = VFiPFCACHE_WriteFATPage(p_vol, p_page);
+    }
+
+    return err;
+}
+
+s32 VFiPFFAT_UpdateAlternateFATEntry(PF_VOLUME* p_vol, u8* p_buf, u32 sector, u32 size) {
+    u32 sectors_per_fat;
+    u32 diff;
+    u32 quot;
+    u32 num_success;
+    s32 err;
+    s32 result;
+    u32 fat_index;
+
+    sectors_per_fat = p_vol->bpb.sectors_per_FAT;
+    diff = sector - p_vol->bpb.num_reserved_sectors;
+    quot = diff / sectors_per_fat;
+    result = 0;
+    if (quot != 0) {
+        sector = diff - quot * sectors_per_fat;
+        fat_index = 0;
+    } else {
+        sector = sector + sectors_per_fat;
+        fat_index = 1;
+    }
+    while (fat_index < p_vol->bpb.num_active_FATs) {
+        err = VFiPFDRV_lwrite(p_vol, p_buf, sector, size, &num_success);
+        if (err != 0 && result == 0) {
+            result = err;
+        }
+        if (num_success != size) {
+            result = 0x11;
+        }
+        fat_index++;
+        sector += p_vol->bpb.sectors_per_FAT;
+    }
+    return result;
+}
+
+s32 VFiPFFAT_GetSectorSpecified(PF_FFD* p_ffd, u32 file_sector_index, u32 may_allocate, u32* p_sector) {
+    PF_VOLUME* p_vol;
+    s32 err;
+    u32 num_sector;
+    if (p_ffd == NULL) return 10;
+    if (p_ffd->p_hint == NULL) return 10;
+    if (p_ffd->file_version == 0) return 10;
+    if (p_ffd->p_hint->file_version > p_ffd->file_version) return 10;
+    p_vol = p_ffd->p_vol;
+    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') return 0x23;
+    if (file_sector_index >= ((0xFFFFFFFF >> p_vol->bpb.log2_bytes_per_sector) + 1)) return 0x25;
+    err = VFiPFFAT_GetSector(p_ffd, file_sector_index, may_allocate ? 1 : 0, 0, p_sector, &num_sector);
+    if (err != 0) return err;
+    return 0;
+}
+
+s32 VFiPFFAT_GetSectorAllocated(PF_FFD* p_ffd, u32 file_sector_index, u32 size, u32* p_sector, u32* p_num_sector) {
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    if (p_ffd->p_hint == NULL) {
+        return 10;
+    }
+    if (p_ffd->file_version == 0) {
+        return 10;
+    }
+    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
+        return 10;
+    }
+    p_vol = p_ffd->p_vol;
+    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
+        return 0x23;
+    }
+    if (file_sector_index >= ((0xFFFFFFFF >> p_vol->bpb.log2_bytes_per_sector) + 1)) {
+        return 0x25;
+    }
+    err = VFiPFFAT_GetSector(p_ffd, file_sector_index, 2, size, p_sector, p_num_sector);
+    if (err != 0) {
+        return err;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_GetContinuousSector(PF_FFD* p_ffd, u32 file_sector_index, u32 size, u32* p_sector, u32* p_num_sector) {
+    PF_VOLUME* p_vol;
+    u32 cluster;
+    u32 sector;
+    s32 err;
+
+    cluster = 0xFFFFFFFF;
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    if (p_ffd->p_hint == NULL) {
+        return 10;
+    }
+    if (p_ffd->file_version == 0) {
+        return 10;
+    }
+    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
+        return 10;
+    }
+    p_vol = p_ffd->p_vol;
+    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
+        return 0x23;
+    }
+    if (file_sector_index >= ((0xFFFFFFFF >> p_vol->bpb.log2_bytes_per_sector) + 1)) {
+        return 0x25;
+    }
+
+    sector = *p_sector;
+    if (sector != 0xFFFFFFFF) {
+        cluster = ((sector - p_vol->bpb.first_data_sector) >> p_vol->bpb.log2_sectors_per_cluster) + 2;
+    } else {
+        err = VFiPFFAT_GetSectorSpecified(p_ffd, file_sector_index, 0, p_sector);
+        if (err != 0) {
+            return err;
+        }
+        sector = *p_sector;
+        if (sector != 0xFFFFFFFF) {
+            cluster = ((sector - p_vol->bpb.first_data_sector) >> p_vol->bpb.log2_sectors_per_cluster) + 2;
+        }
+    }
+
+    if (sector != 0xFFFFFFFF) {
+        *p_num_sector = (p_vol->bpb.first_data_sector + ((cluster - 1) << p_vol->bpb.log2_sectors_per_cluster)) - sector;
+    } else {
+        *p_num_sector = 0;
+    }
+
+    if (*p_sector != 0xFFFFFFFF && (*p_num_sector << p_vol->bpb.log2_bytes_per_sector) < size) {
+        err = VFiPFFAT_GetClusterContinuousSectorInChain(p_ffd, cluster, (file_sector_index >> p_vol->bpb.log2_sectors_per_cluster) + 1, size, p_num_sector);
+        if (err != 0) {
+            return err;
+        }
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_CountAllocatedClusters(PF_FFD* p_ffd, u32 size, u32* p_num_alloc_clusters) {
+    PF_VOLUME* p_vol;
+    s32 err;
+    u32 cluster;
+    u32 chain_index;
+
+    *p_num_alloc_clusters = 0;
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    if (p_ffd->p_hint == NULL) {
+        return 10;
+    }
+    if (p_ffd->file_version == 0) {
+        return 10;
+    }
+    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
+        return 10;
+    }
+    p_vol = p_ffd->p_vol;
+    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
+        return 0x23;
+    }
+    if (*p_ffd->p_start_cluster < 2) {
+        return 0;
+    }
+    if (p_ffd->last_cluster.num_last_cluster != 0) {
+        *p_num_alloc_clusters = p_ffd->last_cluster.max_chain_index + 1;
+        return 0;
+    }
+    if (p_ffd->p_hint->cluster != 0) {
+        if (size <= ((p_ffd->p_hint->chain_index + 1) << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster))) {
+            *p_num_alloc_clusters = p_ffd->p_hint->chain_index + 1;
+            return 0;
+        }
+        *p_num_alloc_clusters = p_ffd->p_hint->chain_index;
+        p_vol = p_ffd->p_vol;
+        size -= p_ffd->p_hint->chain_index << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster);
+        cluster = p_ffd->p_hint->cluster;
+        chain_index = p_ffd->p_hint->chain_index + 1;
+    } else {
+        cluster = *p_ffd->p_start_cluster;
+        chain_index = 1;
+    }
+    err = VFiPFFAT_GetClusterAllocatedInChain(p_ffd, cluster, chain_index, size, p_num_alloc_clusters);
+    if (err != 0) {
+        return err;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_CountFreeClusters(PF_VOLUME* p_vol, u32* p_num_free_clusters) {
+    s32 err;
+    u32 cluster;
+    u32 value;
+    PF_CACHE_PAGE* p_page;
+
+    if (p_vol == NULL) {
+        return 10;
+    }
+    if (p_vol->bpb.fat_type != FAT_12 && p_vol->bpb.fat_type != FAT_16 && p_vol->bpb.fat_type != FAT_32) {
+        return 0xF;
+    }
+    if ((p_vol->fsi_flag & 4) != 0 && p_vol->num_free_clusters != 0xFFFFFFFF) {
+        *p_num_free_clusters = p_vol->num_free_clusters;
+        return 0;
+    }
+    *p_num_free_clusters = 0xFFFFFFFF;
+    cluster = 2;
+    if ((p_vol->fsi_flag & 1) != 0 && p_vol->bpb.fat_type == FAT_32) {
+        err = VFiPFDRV_GetFSINFOInformation(p_vol);
+        if (err != 0) {
+            return err;
+        }
+        *p_num_free_clusters = p_vol->num_free_clusters;
+    }
+    if (*p_num_free_clusters == 0xFFFFFFFF) {
+        err = VFiPFFAT_ReadFATSector(p_vol, &p_page, 2);
+        if (err != 0) {
+            return err;
+        }
+        p_page->option = 0;
+        for (; cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2; cluster++) {
+            switch (p_vol->bpb.fat_type) {
+            case FAT_12:
+                err = VFiPFFAT12_ReadFATEntryPage(p_vol, (u16)cluster, &value, &p_page);
+                break;
+            case FAT_16:
+                err = VFiPFFAT16_ReadFATEntryPage(p_vol, cluster, &value, &p_page);
+                break;
+            case FAT_32:
+                err = VFiPFFAT32_ReadFATEntryPage(p_vol, cluster, &value, &p_page);
+                break;
+            default:
+                err = 0xF;
+                break;
+            }
+            if (err != 0) {
+                return err;
+            }
+            if (value == 0) {
+                (*p_num_free_clusters)++;
+            }
+        }
+        p_vol->num_free_clusters = *p_num_free_clusters;
+        if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2) != 0) {
+            if (vffat_refresh_fsinfo(p_vol) != 0) {
+                p_vol->num_free_clusters = 0xFFFFFFFF;
+                p_vol->fsi_flag &= ~4;
+            }
+        }
+    }
+    p_vol->fsi_flag |= 4;
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
+s32 VFiPFFAT_FreeChain(struct PF_FFD* p_ffd, u32 start_cluster, u32 chain_index, u32 size) {
+    s32 err;
+    struct PF_VOLUME* p_vol;
+    u32 eoc1;
+    u32 next_cluster;
+    u32 file_size;
+    u32 clst_size;
+    struct PF_CACHE_PAGE* p_page;
+    u32 sector;
+
+    u32 current_cluster;
+    u32 save_start_cluster;
+    u32 save_num_clusters;
+
+    p_vol = p_ffd->p_vol;
+    if (p_vol == NULL) {
+        return 10;
+    }
+    if ((start_cluster < 2 || start_cluster >= p_vol->bpb.num_clusters + 2) && start_cluster != 0) {
+        return 14;
+    }
+    if (start_cluster == 0) {
+        return 0;
+    }
+
+    eoc1 = lbl_804169B0[p_vol->bpb.fat_type].eoc1;
+    if (size != 0) {
+        file_size = size;
+        clst_size = p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
+    } else {
+        return 0;
+    }
+
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_cluster);
+    if (err) {
+        return err;
+    }
+    p_page->option = 1;
+
+    current_cluster = start_cluster;
+    next_cluster = start_cluster;
+    save_start_cluster = start_cluster;
+    save_num_clusters = 1;
+
+    while (current_cluster < eoc1) {
+        if (size != 0 && file_size == 0) {
+            break;
+        }
+        sector = p_page->sector;
+        err = VFiPFFAT_ReadFATEntryPage_inl(p_vol, current_cluster, &next_cluster, &p_page);
+        if (err) {
+            return err;
+        }
+        if (next_cluster == 0) {
+            err = VFiPFFAT_UpdateFATEntry_inl(p_vol, p_page);
+            if (err) {
+                return err;
+            }
+            return 0;
+        }
+
+        if (sector != p_page->sector) {
+            err = VFiPFFAT_ReadFATSector(p_vol, &p_page, current_cluster);
+            if (err) {
+                return err;
+            }
+        }
+
+        if (chain_index != 0xFFFFFFFF) {
+            err = VFiPFFAT_WriteClusterPage(p_ffd, current_cluster, chain_index, 0, 1, &p_page);
+            chain_index++;
+        } else {
+            // err = VFiPFFAT_WriteFATEntryPage(p_vol, current_cluster, 0, &p_page);
+            switch (p_vol->bpb.fat_type) {
+                case FAT_12:
+                    err = VFiPFFAT12_WriteFATEntryPage(p_vol, (u16)current_cluster, 0, &p_page);
+                    break;
+                case FAT_16:
+                    err = VFiPFFAT16_WriteFATEntryPage(p_vol, current_cluster, 0, &p_page);
+                    break;
+                case FAT_32:
+                    err = VFiPFFAT32_WriteFATEntryPage(p_vol, current_cluster, 0, &p_page);
+                    break;
+                default:
+                    err = 15;
+                    break;
+            }
+        }
+        if (err) {
+            return err;
+        }
+        save_start_cluster = next_cluster;
+        save_num_clusters = 1;
+
+        if (size != 0 && file_size != 0) {
+            if (clst_size >= file_size) {
+                file_size = 0;
+            } else {
+                file_size -= clst_size;
+            }
+        }
+        if (p_vol->num_free_clusters != -1) {
+            p_vol->num_free_clusters++;
+        }
+        current_cluster = next_cluster;
+    }
+
+    err = VFiPFFAT_UpdateFATEntry_inl(p_vol, p_page);
+    if (err) {
+        return err;
+    }
+
+    if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
+        if (VFiPFFAT_RefreshFSINFO_inl(p_vol)) {
+            p_vol->num_free_clusters = -1;
+            p_vol->fsi_flag &= ~4;
+        }
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_GetBeforeChain(PF_VOLUME* p_vol, u32 start_cluster, u32 lActive, u32* p_cluster) {
+    u32 next_cluster;
+    PF_CACHE_PAGE* p_page;
+    u32 limit;
+    s32 err;
+
+    if (p_vol == NULL) {
+        *p_cluster = 0xFFFFFFFF;
+        return 10;
+    }
+    if (start_cluster < 2 || start_cluster >= p_vol->bpb.num_clusters + 2) {
+        *p_cluster = 0xFFFFFFFF;
+        return 10;
+    }
+    limit = lbl_804169B0[p_vol->bpb.fat_type].eoc1;
+    *p_cluster = 0xFFFFFFFF;
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_cluster);
+    if (err != 0) {
+        return err;
+    }
+    p_page->option = 0;
+    while (start_cluster < limit) {
+        switch (p_vol->bpb.fat_type) {
+        case FAT_12:
+            err = VFiPFFAT12_ReadFATEntryPage(p_vol, (u16)start_cluster, &next_cluster, &p_page);
+            break;
+        case FAT_16:
+            err = VFiPFFAT16_ReadFATEntryPage(p_vol, start_cluster, &next_cluster, &p_page);
+            break;
+        case FAT_32:
+            err = VFiPFFAT32_ReadFATEntryPage(p_vol, start_cluster, &next_cluster, &p_page);
+            break;
+        default:
+            err = 0xF;
+            break;
+        }
+        if (err != 0) {
+            return err;
+        }
+        if (lActive == next_cluster) {
+            *p_cluster = start_cluster;
+            return 0;
+        }
+        start_cluster--;
+        if (start_cluster < 2 || start_cluster >= p_vol->bpb.num_clusters + 2) {
+            if (start_cluster < limit) {
+                *p_cluster = lActive;
+                return 0;
+            }
+        }
+    }
+    return 0xD;
+}
+
+// TODO: clean up - body adapted from the ogws pf_fat.c donor; give variables real names
+s32 VFiPFFAT_InitFATRegion(struct PF_VOLUME* p_vol) {
+    u32 sector;
+    struct PF_CACHE_PAGE* p_page;
+    s32 err;
+
+    if (p_vol == NULL) {
+        return 10;
+    }
+    if (p_vol->bpb.fat_type != FAT_12 && p_vol->bpb.fat_type != FAT_16 && p_vol->bpb.fat_type != FAT_32) {
+        return 15;
+    }
+    err = VFiPFCACHE_AllocateFATPage(p_vol, -1, &p_page);
+    if (err) {
+        return err;
+    }
+
+    VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
+    for (sector = p_vol->bpb.num_reserved_sectors; sector < p_vol->bpb.first_root_dir_sector; sector++) {
+        err = VFiPFCACHE_WriteFATSectorAndFreeIfNeeded(p_vol, p_page->p_buf, sector);
+        if (err) {
+            VFiPFCACHE_FreeFATPage(p_vol, p_page);
+            return err;
+        }
+    }
+
+    VFiPFCACHE_FreeFATPage(p_vol, p_page);
+
+    err = VFiPFFAT_WriteFATEntry_inl(p_vol, 0, p_vol->bpb.media | lbl_804169B0[p_vol->bpb.fat_type].fat0_mask);
+    if (err) {
+        return err;
+    }
+    err = VFiPFFAT_WriteFATEntry_inl(p_vol, 1, lbl_804169B0[p_vol->bpb.fat_type].fat1);
+    if (err) {
+        return err;
+    }
+    err = VFiPFCACHE_FlushFATCache(p_vol);
+    if (err) {
+        return err;
+    }
+    return 0;
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFFAT_MakeRootDir(PF_VOLUME* p_vol) {
+    u32 num_success;
+    PF_CACHE_PAGE* p_page;
+    s32 err;
+    u32 sector;
+    u32 i;
+    enum FatType fat_type = p_vol->bpb.fat_type;
+    u32 cluster = p_vol->bpb.root_dir_cluster;
+    u32 eoc = lbl_804169B0[fat_type].eoc2;
+
+    switch (fat_type) {
+    case FAT_12:
+        if (eoc > 0xFFF) err = 0x10;
+        else err = VFiPFFAT12_WriteFATEntry(p_vol, cluster, eoc);
+        break;
+    case FAT_16:
+        if (eoc > 0xFFFF) err = 0x10;
+        else err = VFiPFFAT16_WriteFATEntry(p_vol, cluster, eoc);
+        break;
+    case FAT_32:
+        if (eoc > 0xFFFFFFF) err = 0x10;
+        else err = VFiPFFAT32_WriteFATEntry(p_vol, cluster, eoc);
+        break;
+    default:
+        err = 0xF;
+    }
+    if (err != 0) return err;
+    err = VFiPFCACHE_FlushFATCache(p_vol);
+    if (err != 0) return err;
+    err = VFiPFCACHE_AllocateDataPage(p_vol, 0xFFFFFFFF, &p_page);
+    if (err != 0) return err;
+    VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
+    sector = p_vol->bpb.first_data_sector + ((p_vol->bpb.root_dir_cluster - 2) << p_vol->bpb.log2_sectors_per_cluster);
+    for (i = 0; i < p_vol->bpb.sectors_per_cluster; i++) {
+        err = VFiPFSEC_WriteData(p_vol, p_page->p_buf, sector + i, 0, p_vol->bpb.bytes_per_sector, &num_success, 0);
+        if (err != 0) {
+            VFiPFCACHE_FreeDataPage(p_vol, p_page);
+            return err;
+        }
+        if (num_success != p_vol->bpb.bytes_per_sector) {
+            VFiPFCACHE_FreeDataPage(p_vol, p_page);
+            return 0x11;
+        }
+    }
+    VFiPFCACHE_FreeDataPage(p_vol, p_page);
+    return 0;
+}
+
+// HYPOTHESIS: fsi_flag bit 1 means an FSINFO sector exists, bit 2 means its free count is stale.
+s32 fn_803B80F0(PF_VOLUME* p_vol) { // VFiPFFAT_RefreshFSINFO
+    u16 flag;
+    s32 err;
+
+    err = 0;
+    if (p_vol->bpb.fat_type != FAT_32) {
+        return 0xC;
+    }
+    flag = p_vol->fsi_flag;
+    if ((flag & 2) == 0) {
+        return 0x24;
+    }
+    if ((flag & 4) != 0) {
+        err = VFiPFDRV_StoreFreeCountToFSINFO(p_vol);
+    }
+    return err;
+}
+
+void VFiPFFAT_InitHint(PF_FAT_HINT* p_hint) {
+    p_hint->chain_index = 0;
+    p_hint->cluster = 0;
+    p_hint->file_version = 0;
+}
+
+s32 VFiPFFAT_TraceClustersChain(PF_FFD* p_ffd, u32 start_clst, u32 size, u32* p_target_clst, u32* p_next_clst) {
+    PF_VOLUME* p_vol;
+    u32 last_cluster;
+    u32 chain_index;
+    u32 num_clusters;
+    u32 bytes_per_cluster;
+    u32 next_cluster;
+    u32 chk_clstlnk;
+    PF_CACHE_PAGE* p_page;
+    u32 i;
+    s32 err;
+
+    *p_target_clst = 0;
+    *p_next_clst = 0;
+    last_cluster = start_clst;
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    if (p_ffd->p_hint == NULL) {
+        return 10;
+    }
+    if (p_ffd->file_version == 0) {
+        return 10;
+    }
+    if (p_ffd->p_hint->file_version > p_ffd->file_version) {
+        return 10;
+    }
+    p_vol = p_ffd->p_vol;
+    if (p_vol->drv_char < 'A' || p_vol->drv_char > 'Z') {
+        return 0x23;
+    }
+    if (p_vol == NULL) {
+        return 10;
+    }
+    if (*p_ffd->p_start_cluster < 2) {
+        return 0;
+    }
+    if (start_clst < 2) {
+        return 0;
+    }
+    if (size == 0) {
+        return 0;
+    }
+    if (size == 0xFFFFFFFF) {
+        if (p_ffd->last_cluster.num_last_cluster != 0) {
+            *p_target_clst = p_ffd->last_cluster.num_last_cluster;
+            *p_next_clst = lbl_804169B0[p_vol->bpb.fat_type].eoc2;
+            return 0;
+        }
+    }
+    bytes_per_cluster = p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
+    num_clusters = size / bytes_per_cluster;
+    if (size % bytes_per_cluster != 0) {
+        num_clusters++;
+    }
+    if (*p_ffd->p_start_cluster == start_clst) {
+        chain_index = 1;
+    } else {
+        chain_index = p_ffd->p_hint->chain_index + 1;
+    }
+    next_cluster = 0xFFFFFFFF;
+    chk_clstlnk = 1;
+    err = VFiPFFAT_ReadFATSector(p_vol, &p_page, start_clst);
+    if (err != 0) {
+        return err;
+    }
+    for (i = 0; i < num_clusters; i++) {
+        err = VFiPFFAT_ReadClusterPage(p_ffd, start_clst, chain_index, &next_cluster, &chk_clstlnk, &p_page);
+        if (err != 0) {
+            return err;
+        }
+        last_cluster = start_clst;
+        if (next_cluster == lbl_804169B0[p_vol->bpb.fat_type].eoc2) {
+            p_ffd->last_cluster.num_last_cluster = start_clst;
+            p_ffd->last_cluster.max_chain_index = chain_index - 1;
+            break;
+        }
+        start_clst = next_cluster;
+        chain_index++;
+    }
+    p_ffd->p_hint->chain_index = chain_index - 1;
+    *p_target_clst = last_cluster;
+    *p_next_clst = next_cluster;
+    return 0;
+}
+
+s32 VFiPFFAT_ReadValueToSpecifiedCluster(PF_VOLUME* p_vol, u32 cluster, u32* value) {
+    s32 err;
+
+    switch (p_vol->bpb.fat_type) {
+    case FAT_12:
+        err = VFiPFFAT12_ReadFATEntry(p_vol, (u16)cluster, value);
+        break;
+    case FAT_16:
+        err = VFiPFFAT16_ReadFATEntry(p_vol, cluster, value);
+        break;
+    case FAT_32:
+        err = VFiPFFAT32_ReadFATEntry(p_vol, cluster, value);
+        break;
+    default:
+        err = 0xF;
+        *value = 0xFFFFFFFF;
+        break;
+    }
+    if (err != 0) {
+        return err;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_ResetFFD(PF_FFD* p_ffd, u32* p_start_cluster) {
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    if (p_start_cluster == NULL) {
+        return 10;
+    }
+    p_ffd->p_start_cluster = p_start_cluster;
+    p_ffd->file_version = 1;
+    if (p_ffd->p_hint != NULL) {
+        p_ffd->p_hint->file_version = 0;
+    }
+    p_ffd->last_access_cluster.cluster = 0;
+    p_ffd->last_access_cluster.chain_index = 0;
+    p_ffd->last_cluster.num_last_cluster = 0;
+    p_ffd->last_cluster.max_chain_index = 0;
+    p_ffd->cluster_link.buffer = NULL;
+    return 0;
+}
+
+s32 VFiPFFAT_InitFFD(PF_FFD* p_ffd, PF_FAT_HINT* p_hint, PF_VOLUME* p_vol, u32* p_start_cluster) {
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    if (p_start_cluster == NULL) {
+        return 10;
+    }
+    p_ffd->p_hint = p_hint;
+    p_ffd->p_vol = p_vol;
+    if (p_ffd != NULL && p_start_cluster != NULL) {
+        p_ffd->p_start_cluster = p_start_cluster;
+        p_ffd->file_version = 1;
+        if (p_hint != NULL) {
+            p_hint->file_version = 0;
+        }
+        p_ffd->last_access_cluster.cluster = 0;
+        p_ffd->last_access_cluster.chain_index = 0;
+        p_ffd->last_cluster.num_last_cluster = 0;
+        p_ffd->last_cluster.max_chain_index = 0;
+        p_ffd->cluster_link.buffer = NULL;
+    }
+    return 0;
+}
+
+s32 VFiPFFAT_FinalizeFFD(PF_FFD* p_ffd) {
+    if (p_ffd == NULL) {
+        return 10;
+    }
+    p_ffd->cluster_link.buffer = NULL;
+    return 0;
+}
+
+// TODO: clean up, give variables real names
+u32 VFiPFFAT_GetValueOfEOC2(PF_VOLUME* p_vol) {
+    return lbl_804169B0[p_vol->bpb.fat_type].eoc2;
+}
+
+s32 VFiPFFAT12_ReadFATEntry(struct PF_VOLUME* p_vol, u16 cluster, u32* p_value) {
+    s32 err;
+    u16 fat_offset;
+    u16 fat_sector;
+    u16 offset_in_sector;
+    u16 word;
+    u8 buf[2];
+    u32 current_fat;
+    s32 result;
+
+    if (!p_vol) {
+        *p_value = -1;
+        return 10;
+    }
+    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
+        *p_value = -1;
+        return 14;
+    }
+
+    fat_offset = (u16)(cluster + (cluster >> 1));
+    fat_sector = (u16)(p_vol->bpb.active_FAT_sector + (fat_offset >> p_vol->bpb.log2_bytes_per_sector));
+    offset_in_sector = (u16)(fat_offset & (p_vol->bpb.bytes_per_sector - 1));
+
+    if ((p_vol->bpb.ext_flags & 0x80) == 0) {
+        current_fat = 1;
+    } else {
+        current_fat = (u32)(p_vol->bpb.ext_flags & 7);
+    }
+
+    do {
+        if (offset_in_sector < p_vol->bpb.bytes_per_sector - 1) {
+            err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector, offset_in_sector, 2);
+        } else {
+            err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector, offset_in_sector, 1);
+            if (err == 0) {
+                err = VFiPFSEC_ReadFAT(p_vol, &buf[1], fat_sector + 1, 0, 1);
+            }
+        }
+
+        if (err == 0x1000 && p_vol->p_callback != 0) {
+            result = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+
+            if (result == 0) {
+                continue;
+            }
+
+            if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < (u32)p_vol->bpb.num_active_FATs) {
+                current_fat++;
+                fat_sector += (u16)p_vol->bpb.sectors_per_FAT;
+                continue;
+            }
+        }
+
+        if (err != 0) {
+            *p_value = -1;
+            return err;
+        }
+    } while (err != 0);
+
+    word = *(u16*)buf;
+    word = (((word) >> 8) & 0xFF) | (((word) << 8) & 0xFF00);
+    if ((cluster & 1) != 0) {
+        *p_value = word >> 4;
+    } else {
+        *p_value = word & 0xFFF;
+    }
+
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_fat12.c donor; give variables real names
+s32 VFiPFFAT12_ReadFATEntryPage(struct PF_VOLUME* p_vol, u16 cluster, u32* p_value, struct PF_CACHE_PAGE** pp_page) {
+    s32 err;
+    u32 offset;
+    u32 sector;
+    u32 current_fat;
+    s32 result;
+
+    if (!p_vol) {
+        return 10;
+    }
+    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
+        return 14;
+    }
+
+    offset = (u16)(cluster + (cluster >> 1));
+    sector = p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector) & 0xFFFF;
+
+    if ((p_vol->bpb.ext_flags & 0x80) == 0) {
+        current_fat = 1;
+    } else {
+        current_fat = (u32)(p_vol->bpb.ext_flags & 7);
+    }
+
+    err = 0;
+    do {
+        if (err == 0x1000 && p_vol->p_callback != 0) {
+            result = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+            if (result == 0) {
+                err = 0;
+                continue;
+            }
+            if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < (u32)p_vol->bpb.num_active_FATs) {
+                current_fat++;
+                sector += p_vol->bpb.sectors_per_FAT;
+                err = 0;
+                continue;
+            }
+
+        } else {
+            if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
+                if ((*pp_page)->option == 1) {
+                    err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+                    if (err != 0) {
+                        return err;
+                    }
+                }
+
+                err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
+                if (err != 0) {
+                    continue;
+                }
+            } else {
+                if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+                    (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+                }
+            }
+
+            offset &= (p_vol->bpb.bytes_per_sector - 1);
+
+            if (offset == p_vol->bpb.bytes_per_sector - 1) {
+                *p_value = (*pp_page)->p_buf[offset];
+                sector++;
+
+                if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
+                    if ((*pp_page)->option == 1) {
+                        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+                        if (err != 0) {
+                            return err;
+                        }
+                    }
+
+                    err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
+                    if (err != 0) {
+                        return err;
+                    }
+                } else {
+                    if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+                        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+                    }
+                }
+
+                *p_value += ((*pp_page)->p_buf[0] << 8);
+            } else {
+                *p_value = ((*pp_page)->p_buf[offset + 1] << 8) + (*pp_page)->p_buf[offset];
+            }
+        }
+        break;
+    } while (1);
+    if (err != 0) {
+        *p_value = -1;
+        return err;
+    }
+
+    if ((cluster & 1) != 0) {
+        *p_value >>= 4;
+    } else {
+        *p_value &= 0xFFF;
+    }
+
+    return 0;
+}
+
+s32 VFiPFFAT12_WriteFATEntry(struct PF_VOLUME* p_vol, u16 cluster, u16 value) {
+    s32 err;
+    u16 fat_offset;
+    u16 fat_sector;
+    u16 offset_in_sector;
+    u16 fat_sector2;
+    u16 offset_in_sector2;
+    u16 word;
+    u8 buf[2];
+
+    if (!p_vol) {
+        return 10;
+    }
+    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
+        return 14;
+    }
+
+    fat_offset = (u16)(cluster + (cluster >> 1));
+    fat_sector = (u16)(p_vol->bpb.active_FAT_sector + (fat_offset >> p_vol->bpb.log2_bytes_per_sector));
+    offset_in_sector = (u16)(fat_offset & (p_vol->bpb.bytes_per_sector - 1));
+
+    if ((cluster & 1) != 0) {
+        err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector, offset_in_sector, 1);
+        if (err != 0) {
+            return err;
+        }
+        word = (u16)((value << 4) + (buf[0] & 0xF));
+    } else {
+        fat_sector2 = (u16)(p_vol->bpb.active_FAT_sector + ((fat_offset + 1) >> p_vol->bpb.log2_bytes_per_sector));
+        offset_in_sector2 = (u16)((fat_offset + 1) & (p_vol->bpb.bytes_per_sector - 1));
+
+        err = VFiPFSEC_ReadFAT(p_vol, buf, fat_sector2, offset_in_sector2, 1);
+        if (err != 0) {
+            return err;
+        }
+        word = (u16)(((buf[0] << 8) & 0xF000) + (value & 0xFFF));
+    }
+
+    *(u16*)buf = (((word) >> 8) & 0xFF) | (((word) << 8) & 0xFF00);
+
+    if (offset_in_sector < p_vol->bpb.bytes_per_sector - 1) {
+        err = VFiPFSEC_WriteFAT(p_vol, buf, fat_sector, offset_in_sector, 2);
+    } else {
+        err = VFiPFSEC_WriteFAT(p_vol, buf, fat_sector, offset_in_sector, 1);
+        if (err == 0) {
+            err = VFiPFSEC_WriteFAT(p_vol, &buf[1], fat_sector + 1, 0, 1);
+        }
+    }
+
+    return err;
+}
+
+// TODO: clean up - body adapted from the ogws pf_fat12.c donor; give variables real names
+s32 VFiPFFAT12_WriteFATEntryPage(struct PF_VOLUME* p_vol, u16 cluster, u16 value, struct PF_CACHE_PAGE** pp_page) {
+    s32 err;
+    u32 fat_offset;
+    u32 fat_sector;
+    u16 offset_in_sector;
+    u32 current_fat;
+    s32 result;
+
+    err = 0;
+    if (!p_vol) {
+        return 10;
+    }
+
+    if (!((cluster >= 2) && (cluster < p_vol->bpb.num_clusters + 2)) && (cluster != 0) && (cluster != 1)) {
+        return 14;
+    }
+
+    fat_offset = (u16)(cluster + (cluster >> 1));
+    fat_sector = (u16)(p_vol->bpb.active_FAT_sector + (fat_offset >> p_vol->bpb.log2_bytes_per_sector));
+    offset_in_sector = (u16)(fat_offset & (p_vol->bpb.bytes_per_sector - 1));
+
+    if ((*pp_page)->sector > fat_sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= fat_sector) {
+        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+        if (err != 0) {
+            return err;
+        }
+
+        if ((p_vol->bpb.ext_flags & 0x80) == 0) {
+            current_fat = 1;
+        } else {
+            current_fat = (p_vol->bpb.ext_flags) & 7;
+        }
+
+        do {
+            err = VFiPFCACHE_ReadFATPage(p_vol, fat_sector, pp_page);
+            if (err != 0x1000 || p_vol->p_callback == 0) {
+                goto check;
+            }
+
+            result = ((long (*)(long))p_vol->p_callback)(p_vol->last_driver_error);
+            if (result != 0) {
+                if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < p_vol->bpb.num_active_FATs) {
+                    current_fat++;
+                    fat_sector += p_vol->bpb.sectors_per_FAT;
+                } else {
+                check:;
+                    if (err != 0) {
+                        return err;
+                    }
+                }
+            }
+        } while (err != 0);
+
+    } else {
+        if (fat_sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+            (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+        }
+    }
+
+    if ((cluster & 1) != 0) {
+        (*pp_page)->p_buf[offset_in_sector] = (u8)(((*pp_page)->p_buf[offset_in_sector] & 0x0F) | ((value << 4) & 0xF0));
+        VFiPFCACHE_UpdateModifiedSector(*pp_page);
+
+        if (offset_in_sector == (u32)(p_vol->bpb.bytes_per_sector - 1)) {
+            if ((*pp_page)->sector > fat_sector + 1 || (*pp_page)->sector + p_vol->cache.fat_buff_size <= fat_sector + 1) {
+                err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+                if (err != 0) {
+                    return err;
+                }
+
+                if ((p_vol->bpb.ext_flags & 0x80) == 0) {
+                    current_fat = 1;
+                } else {
+                    current_fat = (p_vol->bpb.ext_flags) & 7;
+                }
+
+                do {
+                    err = VFiPFCACHE_ReadFATPage(p_vol, fat_sector + 1, pp_page);
+                    if (err != 0x1000 || p_vol->p_callback == 0) {
+                        goto check2;
+                    }
+
+                    result = ((long (*)(long))p_vol->p_callback)(p_vol->last_driver_error);
+                    if (result != 0) {
+                        if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < p_vol->bpb.num_active_FATs) {
+                            current_fat++;
+                            fat_sector += p_vol->bpb.sectors_per_FAT;
+                        } else {
+                        check2:;
+                            if (err != 0) {
+                                return err;
+                            }
+                        }
+                    }
+                } while (err != 0);
+
+                VFiPFCACHE_UpdateModifiedSector(*pp_page);
+            } else {
+                if (fat_sector + 1 != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+                    (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+                    VFiPFCACHE_UpdateModifiedSector(*pp_page);
+                }
+            }
+
+            (*pp_page)->p_buf[0] = (u8)(value >> 4);
+        } else {
+            (*pp_page)->p_buf[offset_in_sector + 1] = (u8)(value >> 4);
+        }
+    } else {
+        (*pp_page)->p_buf[offset_in_sector] = (u8)value;
+        VFiPFCACHE_UpdateModifiedSector(*pp_page);
+
+        if (offset_in_sector == (u32)(p_vol->bpb.bytes_per_sector - 1)) {
+            if ((*pp_page)->sector > fat_sector + 1 || (*pp_page)->sector + p_vol->cache.fat_buff_size <= fat_sector + 1) {
+                err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+                if (err != 0) {
+                    return err;
+                }
+
+                if ((p_vol->bpb.ext_flags & 0x80) == 0) {
+                    current_fat = 1;
+                } else {
+                    current_fat = (p_vol->bpb.ext_flags) & 7;
+                }
+
+                do {
+                    err = VFiPFCACHE_ReadFATPage(p_vol, fat_sector + 1, pp_page);
+                    if (err != 0x1000 || p_vol->p_callback == 0) {
+                        goto check3;
+                    }
+
+                    result = ((long (*)(long))p_vol->p_callback)(p_vol->last_driver_error);
+                    if (result != 0) {
+                        if (result == 1 && p_vol->bpb.num_active_FATs >= 2 && current_fat < p_vol->bpb.num_active_FATs) {
+                            current_fat++;
+                            fat_sector += p_vol->bpb.sectors_per_FAT;
+                        } else {
+                        check3:;
+                            if (err != 0) {
+                                return err;
+                            }
+                        }
+                    }
+                } while (err != 0);
+
+                VFiPFCACHE_UpdateModifiedSector(*pp_page);
+            } else {
+                if (fat_sector + 1 != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+                    (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+                    VFiPFCACHE_UpdateModifiedSector(*pp_page);
+                }
+            }
+
+            (*pp_page)->p_buf[0] = ((*pp_page)->p_buf[0] & 0xF0) | (u8)(value >> 8);
+        } else {
+            (*pp_page)->p_buf[offset_in_sector + 1] = (u8)((value >> 8) | ((*pp_page)->p_buf[offset_in_sector + 1] & 0xF0));
+        }
+    }
+
+    return err;
+}
+
+s32 VFiPFFAT16_ReadFATEntry(PF_VOLUME* p_vol, u32 cluster, u32* p_value) {
+    u32 offset;
+    u32 sector;
+    u16 pos;
+    u16 buf;
+    u16 flags;
+    s32 err;
+    u32 fat_index;
+    int action;
+
+    if (p_vol == NULL) { *p_value = -1; return 10; }
+    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) {
+        *p_value = -1;
+        return 14;
+    }
+    offset = cluster * 2;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    pos = offset & (p_vol->bpb.bytes_per_sector - 1);
+    fat_index = 1;
+    flags = p_vol->bpb.ext_flags;
+
+    if (flags & 0x80) {
+        fat_index = flags & 7;
+    }
+    do {
+        err = VFiPFSEC_ReadFAT(p_vol, (u8*)&buf, sector, pos, 2);
+        if (err == 0x1000 && p_vol->p_callback != NULL) {
+            action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+            if (action == 0) {
+                continue;
+            }
+            if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
+                fat_index++;
+                sector += p_vol->bpb.sectors_per_FAT;
+                continue;
+            }
+        }
+        if (err != 0) {
+            *p_value = -1;
+            return err;
+        }
+    } while (err != 0);
+    *p_value = ((buf >> 8) & 0xFF) | ((buf << 8) & 0xFF00);
+    return 0;
+}
+
+s32 VFiPFFAT16_ReadFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32* p_value, PF_CACHE_PAGE** pp_page) {
+    s32 err = 0;
+    u32 offset;
+    u32 sector;
+    u32 fat_index;
+    s32 action;
+    u16 buf;
+    if (p_vol == NULL) return 10;
+    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
+    offset = cluster * 2;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    fat_index = 1;
+    if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
+    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
+        if ((*pp_page)->option == 1) {
+            err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+            if (err) return err;
+        }
+        do {
+            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
+            if (err == 0x1000 && p_vol->p_callback != NULL) {
+                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+                if (action == 0) continue;
+                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
+                    fat_index++;
+                    sector += p_vol->bpb.sectors_per_FAT;
+                    continue;
+                }
+            }
+            if (err) return err;
+        } while (err);
+    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+    }
+    offset &= p_vol->bpb.bytes_per_sector - 1;
+    buf = *(u16*)((*pp_page)->p_buf + offset);
+    *p_value = ((buf >> 8) & 0xFF) | ((buf << 8) & 0xFF00);
+    return err;
+}
+
+s32 VFiPFFAT16_WriteFATEntry(PF_VOLUME* p_vol, u32 cluster, u32 value) {
+    u32 offset;
+    u16 entry;
+    u16 sector;
+    u16 pos;
+
+    if (p_vol == NULL) {
+        return 10;
+    }
+    if (cluster < 2 || cluster >= p_vol->bpb.num_clusters + 2) {
+        if (cluster != 0 && cluster != 1) {
+            return 14;
+        }
+    }
+    offset = cluster << 1;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    pos = (u16)(offset & (p_vol->bpb.bytes_per_sector - 1));
+    entry = ((value << 8) & 0xFF00) | ((value >> 8) & 0xFF);
+    return VFiPFSEC_WriteFAT(p_vol, (const u8*)&entry, sector, pos, 2);
+}
+
+s32 VFiPFFAT16_WriteFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32 value, PF_CACHE_PAGE** pp_page) {
+    s32 err = 0;
+    u32 sector;
+    u32 pos;
+    u32 fat_index;
+    s32 action;
+    u32 offset;
+    if (p_vol == NULL) return 10;
+    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
+    offset = cluster * 2;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (cluster * 2 >> p_vol->bpb.log2_bytes_per_sector));
+    pos = (u16)(offset & (p_vol->bpb.bytes_per_sector - 1));
+    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
+        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+        if (err) return err;
+        fat_index = 1;
+        if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
+        do {
+            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
+            if (err == 0x1000 && p_vol->p_callback != NULL) {
+                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+                if (action == 0) continue;
+                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
+                    fat_index++;
+                    sector += p_vol->bpb.sectors_per_FAT;
+                    continue;
+                }
+            }
+            if (err) return err;
+        } while (err);
+    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+    }
+    (*pp_page)->p_buf[pos] = value;
+    (*pp_page)->p_buf[pos + 1] = value >> 8;
+    VFiPFCACHE_UpdateModifiedSector(*pp_page);
+    return err;
+}
+
+s32 VFiPFFAT32_ReadFATEntry(PF_VOLUME* p_vol, u32 cluster, u32* p_value) {
+    u32 offset;
+    u32 sector;
+    u16 pos;
+    u32 buf;
+    s32 err;
+    u32 fat_index;
+    int action;
+
+    if (p_vol == NULL) { *p_value = -1; return 10; }
+    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) {
+        *p_value = -1;
+        return 14;
+    }
+    offset = cluster * 4;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    pos = offset & (p_vol->bpb.bytes_per_sector - 1);
+    fat_index = 1;
+
+    if (p_vol->bpb.ext_flags & 0x80) {
+        fat_index = p_vol->bpb.ext_flags & 7;
+    }
+    do {
+        err = VFiPFSEC_ReadFAT(p_vol, (u8*)&buf, sector, pos, 4);
+        if (err == 0x1000 && p_vol->p_callback != NULL) {
+            action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+            if (action == 0) {
+                continue;
+            }
+            if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
+                fat_index++;
+                sector += p_vol->bpb.sectors_per_FAT;
+                continue;
+            }
+        }
+        if (err != 0) {
+            *p_value = -1;
+            return err;
+        }
+    } while (err != 0);
+    *p_value = ((buf >> 24) | ((buf >> 8) & 0xFF00) | ((buf & 0xFF00) << 8) | (buf << 24)) & 0x0FFFFFFF;
+    return 0;
+}
+
+s32 VFiPFFAT32_ReadFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32* p_value, PF_CACHE_PAGE** pp_page) {
+    s32 err = 0;
+    u32 offset;
+    u32 sector;
+    u32 fat_index;
+    s32 action;
+    u32 buf;
+    if (p_vol == NULL) return 10;
+    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
+    offset = cluster * 4;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    fat_index = 1;
+    if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
+    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
+        if ((*pp_page)->option == 1) {
+            err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+            if (err) return err;
+        }
+        do {
+            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
+            if (err == 0x1000 && p_vol->p_callback != NULL) {
+                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+                if (action == 0) continue;
+                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
+                    fat_index++;
+                    sector += p_vol->bpb.sectors_per_FAT;
+                    continue;
+                }
+            }
+            if (err) return err;
+        } while (err);
+    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+    }
+    offset &= p_vol->bpb.bytes_per_sector - 1;
+    buf = *(u32*)((*pp_page)->p_buf + offset);
+    *p_value = ((buf >> 24) | ((buf >> 8) & 0xFF00) | ((buf & 0xFF00) << 8) | (buf << 24)) & 0x0FFFFFFF;
+    return err;
+}
+
+// ---------------------------------------------------------------- pf_fat
+
+s32 VFiPFFAT32_WriteFATEntry(PF_VOLUME* p_vol, u32 cluster, u32 value) {
+    u32 fat_value = value;
+    u32 sector;
+    u16 pos;
+    u32 offset;
+    u32 entry;
+    s32 err;
+
+    if (p_vol == NULL) return 10;
+    if ((cluster < 2 || cluster >= p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
+    offset = cluster * 4;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    pos = offset & (p_vol->bpb.bytes_per_sector - 1);
+    err = VFiPFSEC_ReadFAT(p_vol, (u8*)&entry, sector, pos, 4);
+    if (err != 0) return err;
+    entry = ((entry << 24) | ((entry << 8) & 0xFF0000)) | ((entry >> 24) | ((entry >> 8) & 0xFF00));
+    entry &= 0xF0000000;
+    entry |= fat_value & 0x0FFFFFFF;
+    entry = ((entry << 24) | ((entry << 8) & 0xFF0000)) | ((entry >> 24) | ((entry >> 8) & 0xFF00));
+    return VFiPFSEC_WriteFAT(p_vol, (u8*)&entry, sector, pos, 4);
+}
+
+s32 VFiPFFAT32_WriteFATEntryPage(PF_VOLUME* p_vol, u32 cluster, u32 value, PF_CACHE_PAGE** pp_page) {
+    u32 offset;
+    s32 err = 0;
+    u32 sector;
+    u32 pos;
+    u32 fat_index;
+    s32 action;
+    u32 buf;
+    if (p_vol == NULL) return 10;
+    if (!(cluster >= 2 && cluster < p_vol->bpb.num_clusters + 2) && cluster != 0 && cluster != 1) return 14;
+    offset = cluster * 4;
+    sector = (u16)(p_vol->bpb.active_FAT_sector + (offset >> p_vol->bpb.log2_bytes_per_sector));
+    pos = (u16)(offset & (p_vol->bpb.bytes_per_sector - 1));
+    if ((*pp_page)->sector > sector || (*pp_page)->sector + p_vol->cache.fat_buff_size <= sector) {
+        err = VFiPFFAT_UpdateFATEntry(p_vol, *pp_page);
+        if (err) return err;
+        fat_index = 1;
+        if (p_vol->bpb.ext_flags & 0x80) fat_index = p_vol->bpb.ext_flags & 7;
+        do {
+            err = VFiPFCACHE_ReadFATPage(p_vol, sector, pp_page);
+            if (err == 0x1000 && p_vol->p_callback != NULL) {
+                action = ((s32 (*)(s32))p_vol->p_callback)(p_vol->last_driver_error);
+                if (action == 0) continue;
+                if (action == 1 && p_vol->bpb.num_active_FATs >= 2 && fat_index < p_vol->bpb.num_active_FATs) {
+                    fat_index++;
+                    sector += p_vol->bpb.sectors_per_FAT;
+                    continue;
+                }
+            }
+            if (err) return err;
+        } while (err);
+    } else if (sector != (*pp_page)->sector + (((*pp_page)->p_buf - (*pp_page)->buffer) >> p_vol->bpb.log2_bytes_per_sector)) {
+        (*pp_page)->p_buf += p_vol->bpb.bytes_per_sector;
+    }
+    buf = *(u32*)((*pp_page)->p_buf + pos);
+    buf = ((buf << 24) | ((buf << 8) & 0xFF0000)) | ((buf >> 24) | ((buf >> 8) & 0xFF00));
+    buf = (value & 0x0FFFFFFF) | (buf & 0xF0000000);
+    *(u32*)((*pp_page)->p_buf + pos) = ((buf << 24) | ((buf << 8) & 0xFF0000)) | ((buf >> 24) | ((buf >> 8) & 0xFF00));
+    VFiPFCACHE_UpdateModifiedSector(*pp_page);
+    return err;
+}
+
+s32 VFiPFFATFS_initializeFATFS(u32 config, void* param) {
+    return VFiPFVOL_InitModule(config, param);
+}
+
+// ---------------------------------------------------------------- pf_file
+
+u32 VFiPFFILE_Cursor_AdvanceToRead(PF_FILE* p_file, u32 n, u32 sector) {
+    u32 new_sector;
+    u32 sector_offset;
+    u32 ok;
+    PF_VOLUME* p_vol;
+    PF_VOLUME* p_vol_end;
+
+    ok = 1;
+    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
+    sector_offset = p_file->cursor.offset_in_sector + n;
+    new_sector = sector + (sector_offset >> p_vol->bpb.log2_bytes_per_sector);
+    if (p_file->cursor.position + n < p_file->p_sfd->dir_entry.file_size) {
+        if (((p_vol->bpb.bytes_per_sector - 1) & sector_offset) != 0) {
+            p_file->cursor.sector = new_sector;
+        } else {
+            p_file->cursor.sector = 0xFFFFFFFF;
+        }
+        p_file->cursor.position = p_file->cursor.position + n;
+    } else if (p_file->p_sfd->dir_entry.file_size == 0) {
+        p_file->cursor.sector = 0xFFFFFFFF;
+        p_file->cursor.position = 0;
+        if (n != 0) {
+            ok = 0;
+        }
+    } else {
+        ok = 0;
+        p_file->cursor.sector = 0xFFFFFFFF;
+        p_file->cursor.position = p_file->p_sfd->dir_entry.file_size;
+    }
+    if (p_file == NULL) {
+        p_vol_end = NULL;
+    } else {
+        p_vol_end = p_file->p_sfd->dir_entry.p_vol;
+    }
+    p_file->cursor.file_sector_index = p_file->cursor.position >> p_vol_end->bpb.log2_bytes_per_sector;
+    p_file->cursor.offset_in_sector = p_file->cursor.position & (p_vol_end->bpb.bytes_per_sector - 1);
+    VFiPFCLUSTER_UpdateLastAccessCluster(p_file, new_sector);
+    return ok;
+}
+
+// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
+s32 VFiPFFILE_Cursor_ReadHeadSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
+    s32 err;
+    u32 max_readable_size;
+    u32 success_size;
+
+    *p_size_read = 0;
+    if (p_file->cursor.offset_in_sector == 0) {
+        return 0;
+    }
+
+    max_readable_size = p_vol->bpb.bytes_per_sector - p_file->cursor.offset_in_sector;
+    if (size > max_readable_size) {
+        size = max_readable_size;
+    }
+
+    if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
+        size = p_file->p_sfd->dir_entry.file_size - p_file->cursor.position;
+        if (size < max_readable_size) {
+            return 0;
+        }
+    }
+
+    if (p_file->cursor.sector == -1) {
+        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
+        if (err) {
+            return err;
+        }
+        if (p_file->cursor.sector == -1) {
+            VFiPFFILE_Cursor_SetPosition_inl(p_file, p_file->p_sfd->dir_entry.file_size);
+            return 28;
+        }
+        if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
+            VFiPFFILE_Cursor_SetPosition_inl(p_file, p_file->p_sfd->dir_entry.file_size);
+            return 27;
+        }
+    }
+
+    err = VFiPFSEC_ReadData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
+    if (err && success_size == 0) {
+        return err;
+    }
+    *p_size_read = success_size;
+    VFiPFFILE_Cursor_AdvanceToRead(p_file, success_size, p_file->cursor.sector);
+
+    return 0;
+}
+
+s32 VFiPFFILE_Cursor_ReadBodySectors(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
+    s32 err;
+    u32 num_sector;
+    u32 max_readable_size;  // Present in DWARF but unused here.
+    u32 success_size;
+
+    *p_size_read = 0;
+    num_sector = 0;
+
+    err = VFiPFFAT_GetContinuousSector(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, size, &p_file->cursor.sector, &num_sector);
+    if (err) {
+        return err;
+    }
+
+    if (p_file->cursor.sector == -1) {
+        {
+            PF_VOLUME* p_set_vol;
+            u32 pre_sec_off;
+            u32 post_sec_off;
+            u32 pos = p_file->p_sfd->dir_entry.file_size;
+
+            if (p_file == 0) {
+                p_set_vol = 0;
+            } else {
+                p_set_vol = p_file->p_sfd->dir_entry.p_vol;
+            }
+            pre_sec_off = (p_file->cursor.position >> p_set_vol->bpb.log2_bytes_per_sector) + ((p_file->cursor.position & (p_set_vol->bpb.bytes_per_sector - 1)) ? 1 : 0);
+            post_sec_off = (pos >> p_set_vol->bpb.log2_bytes_per_sector) + ((pos & (p_set_vol->bpb.bytes_per_sector - 1)) ? 1 : 0);
+            if (pre_sec_off != post_sec_off) {
+                p_file->cursor.sector = -1;
+            }
+            p_file->cursor.position = pos;
+            {
+                PF_VOLUME* p_recalc_vol;
+                if (p_file == 0) {
+                    p_recalc_vol = 0;
+                } else {
+                    p_recalc_vol = p_file->p_sfd->dir_entry.p_vol;
+                }
+                p_file->cursor.file_sector_index = p_file->cursor.position >> p_recalc_vol->bpb.log2_bytes_per_sector;
+                p_file->cursor.offset_in_sector = p_file->cursor.position & (p_recalc_vol->bpb.bytes_per_sector - 1);
+            }
+        }
+        return 28;
+    }
+
+    if (size > (num_sector << p_vol->bpb.log2_bytes_per_sector)) {
+        size = num_sector << p_vol->bpb.log2_bytes_per_sector;
+    }
+
+    if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
+        size = p_file->p_sfd->dir_entry.file_size - p_file->cursor.position;
+        size = size - (size & (p_vol->bpb.bytes_per_sector - 1));
+        if (size < p_vol->bpb.bytes_per_sector) {
+            return 0;
+        }
+    }
+
+    err = VFiPFSEC_ReadData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
+    if (err && success_size == 0) {
+        return err;
+    }
+    *p_size_read = success_size;
+    VFiPFFILE_Cursor_AdvanceToRead(p_file, success_size, p_file->cursor.sector);
+
+    return 0;
+}
+
+s32 VFiPFFILE_Cursor_ReadTailSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
+    s32 err;
+    u32 success_size;
+
+    *p_size_read = 0;
+    if (size == 0) {
+        return 0;
+    }
+
+    if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
+        size = p_file->p_sfd->dir_entry.file_size - p_file->cursor.position;
+        if (size == 0) {
+            return 0;
+        }
+    }
+
+    if (p_file->cursor.sector == -1) {
+        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
+        switch (err) { case 0: break; default: return err; }
+        if (p_file->cursor.sector == -1) {
+            pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
+            return 28;
+        }
+        if (p_file->cursor.position + size > p_file->p_sfd->dir_entry.file_size) {
+            pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
+            return 27;
+        }
+    }
+
+    err = VFiPFSEC_ReadData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
+    if (err && success_size == 0) {
+        return err;
+    }
+    *p_size_read = success_size;
+    VFiPFFILE_Cursor_AdvanceToRead(p_file, success_size, p_file->cursor.sector);
+
+    return 0;
+}
+
+s32 VFiPFFILE_Cursor_Read(PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_read) {
+    u32 num_read;
+    s32 err;
+    PF_VOLUME* p_vol;
+
+    p_file->p_sfd->ffd.p_hint = &p_file->hint;
+    *p_size_read = 0;
+    if (p_file == NULL) p_vol = NULL; else p_vol = p_file->p_sfd->dir_entry.p_vol;
+    err = VFiPFFILE_Cursor_ReadHeadSector(p_vol, p_file, p_buf, size, &num_read);
+    *p_size_read += num_read;
+    if (err != 0) return err;
+    if (num_read >= size) return 0;
+    size -= num_read;
+    while (size >= p_vol->bpb.bytes_per_sector) {
+        err = VFiPFFILE_Cursor_ReadBodySectors(p_vol, p_file, p_buf + *p_size_read, size, &num_read);
+        *p_size_read += num_read;
+        if (err != 0) return err;
+        if (num_read == 0) break;
+        size -= num_read;
+    }
+    err = VFiPFFILE_Cursor_ReadTailSector(p_vol, p_file, p_buf + *p_size_read, size, &num_read);
+    *p_size_read += num_read;
+    if (err != 0) return err;
+    return 0;
+}
+
+s32 VFiPFFILE_Cursor_WriteHeadSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write) {
+    s32 err;
+    u32 max_writable_size;
+    u32 success_size;
+
+    *p_size_write = 0;
+    if (p_file->cursor.offset_in_sector == 0) {
+        return 0;
+    }
+
+    max_writable_size = p_vol->bpb.bytes_per_sector - p_file->cursor.offset_in_sector;
+    if (size > max_writable_size) {
+        size = max_writable_size;
+    }
+
+    if (p_file->cursor.sector == -1) {
+        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
+        switch (err) { case 0: break; default: return err; }
+        if (p_file->cursor.sector == -1) {
+            pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
+            return 28;
+        }
+    }
+    err = VFiPFSEC_WriteData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
+    if (err && success_size == 0) {
+        return err;
+    }
+    *p_size_write = success_size;
+    VFiPFFILE_Cursor_AdvanceToWrite(p_file, success_size, p_file->cursor.sector);
+
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
+s32 VFiPFFILE_Cursor_WriteTailSector(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32 append_size, u32* p_size_write) {
+    s32 err;
+    u32 sector;
+    u32 success_size;
+
+    *p_size_write = 0;
+    if (size == 0) {
+        return 0;
+    }
+
+    if (size > p_vol->bpb.bytes_per_sector - p_file->cursor.offset_in_sector || size > p_vol->bpb.bytes_per_sector) {
+        return 26;
+    }
+
+    if (append_size != 0) {
+        err = VFiPFCLUSTER_AppendCluster(p_file, append_size, &size, &sector);
+        if (err) {
+            return err;
+        }
+        if (size == 0) {
+            return 0;
+        }
+        p_file->cursor.sector = sector;
+    } else if (p_file->cursor.sector == -1) {
+        err = VFiPFFAT_GetSectorSpecified(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, 0, &p_file->cursor.sector);
+        if (err) {
+            return err;
+        }
+        if (p_file->cursor.sector == -1) {
+            VFiPFFILE_Cursor_MoveToEnd_inl(p_file);
+            return 28;
+        }
+    }
+
+    err = VFiPFSEC_WriteData(p_vol, p_buf, p_file->cursor.sector, p_file->cursor.offset_in_sector, size, &success_size, 1);
+    if (err && success_size == 0) {
+        return err;
+    }
+
+    *p_size_write = success_size;
+    VFiPFFILE_Cursor_AdvanceToWrite(p_file, success_size, p_file->cursor.sector);
+
+    return 0;
+}
+
+s32 VFiPFFILE_Cursor_Write_Overwrite(struct PF_VOLUME* p_vol, struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write) {
+    s32 err;
+    u32 success_size;
+    u32 num_sector;
+    u32 max_writable_size;
+
+    max_writable_size = size;
+    *p_size_write = 0;
+    err = VFiPFFAT_GetContinuousSector(&p_file->p_sfd->ffd, p_file->cursor.file_sector_index, size, &p_file->cursor.sector, &num_sector);
+    switch (err) { case 0: break; default: return err; }
+
+    if (!num_sector || p_file->cursor.sector == -1) {
+        pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
+        return 28;
+    } else {
+        if (max_writable_size > num_sector << p_vol->bpb.log2_bytes_per_sector) {
+            max_writable_size = num_sector << p_vol->bpb.log2_bytes_per_sector;
+        }
+        err = VFiPFFILE_Cursor_WriteBodySectors(p_vol, p_file, &p_buf[*p_size_write], max_writable_size, &success_size);
+        *p_size_write = success_size;
+        switch (err) { case 0: break; default: return err; }
+    }
+    return 0;
+}
+
+s32 VFiPFFILE_Cursor_Write(struct PF_FILE* p_file, u8* p_buf, u32 size, u32* p_size_write) {
+    struct PF_VOLUME* p_vol;
+    s32 err;
+    u32 size_write;
+    u32 num_alloc_clusters;
+    u32 append_size;
+    u32 overwrite_size;
+
+    p_file->p_sfd->ffd.p_hint = &p_file->hint;
+    *p_size_write = 0;
+    if (0xFFFFFFFF - p_file->cursor.position < size) {
+        size = 0xFFFFFFFF - p_file->cursor.position;
+        lbl_8053B248.last_error = 37;
+        p_file->p_sfd->ffd.p_vol->last_error = 37;
+        p_file->last_error = 37;
+    }
+
+    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
+
+    err = VFiPFFILE_Cursor_WriteHeadSector(p_vol, p_file, p_buf, size, &size_write);
+    *p_size_write += size_write;
+    switch (err) { case 0: break; default: return err; }
+    if (size_write >= size) {
+        return 0;
+    }
+    size -= size_write;
+
+    err = VFiPFFAT_CountAllocatedClusters(&p_file->p_sfd->ffd, p_file->cursor.position + size, &num_alloc_clusters);
+    switch (err) { case 0: break; default: return err; }
+    if (p_file->cursor.position + size > num_alloc_clusters << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster)) {
+        append_size = p_file->cursor.position + size - (num_alloc_clusters << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster));
+        overwrite_size = size - append_size;
+    } else {
+        overwrite_size = size;
+        append_size = 0;
+    }
+
+    while (overwrite_size != 0 && overwrite_size >= p_vol->bpb.bytes_per_sector) {
+        err = VFiPFFILE_Cursor_Write_Overwrite(p_vol, p_file, &p_buf[*p_size_write], overwrite_size, &size_write);
+        *p_size_write += size_write;
+        switch (err) { case 0: break; default: return err; }
+        overwrite_size -= size_write;
+        size -= size_write;
+    }
+
+    while (append_size != 0 && size >= p_vol->bpb.bytes_per_sector) {
+        err = VFiPFFILE_Cursor_Write_Append(p_vol, p_file, &p_buf[*p_size_write], append_size, &size_write, &overwrite_size);
+        *p_size_write += size_write;
+        switch (err) { case 0: break; default: return err; }
+        if (overwrite_size == 0) {
+            return 0;
+        }
+        append_size -= overwrite_size;
+        size -= size_write;
+    }
+
+    err = VFiPFFILE_Cursor_WriteTailSector(p_vol, p_file, &p_buf[*p_size_write], size, append_size, &size_write);
+    *p_size_write += size_write;
+    switch (err) { case 0: break; default: return err; }
+    return 0;
+}
+
+void VFiPFFILE_Cursor_MoveToClusterEnd(PF_FILE* p_file, u32 size) {
+    PF_VOLUME* p_vol;
+    u32 num_alloc_clusters;
+    p_vol = p_file == NULL ? NULL : p_file->p_sfd->dir_entry.p_vol;
+    VFiPFFAT_CountAllocatedClusters(&p_file->p_sfd->ffd, size, &num_alloc_clusters);
+    if (num_alloc_clusters > (0xFFFFFFFF >> (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster)))
+        pffile_move_cursor(p_file, 0xFFFFFFFF);
+    else pffile_move_cursor(p_file, num_alloc_clusters << (p_vol->bpb.log2_bytes_per_sector + p_vol->bpb.log2_sectors_per_cluster));
+}
+
+struct PF_SFD* VFiPFFILE_GetSFD(struct PF_VOLUME* p_vol, struct PF_DIR_ENT* p_ent) {
+    u32 i;
+    u32 sfd_num;
+    struct PF_SFD* p_first_free_SFD;
+
+    sfd_num = 0;
+    p_first_free_SFD = NULL;
+    for (i = 0; i < 5; ++i) {
+        if ((p_vol->sfds[i].stat & 1) == 0 || (p_vol->sfds[i].stat & 1) != 0 && ((p_vol->sfds[i].stat == 0) & 2) != 0) {
+            if (!p_first_free_SFD) {
+                p_first_free_SFD = &p_vol->sfds[i];
+                sfd_num = i;
+            }
+        } else {
+            if (p_ent->p_vol == p_vol->sfds[i].dir_entry.p_vol && p_ent->entry_sector == p_vol->sfds[i].dir_entry.entry_sector && p_ent->entry_offset == p_vol->sfds[i].dir_entry.entry_offset) {
+                ++p_vol->sfds[i].num_handlers;
+                return &p_vol->sfds[i];
+            }
+        }
+    }
+    if (!p_first_free_SFD) {
+        return NULL;
+    }
+
+    p_first_free_SFD->stat = 3;
+    p_first_free_SFD->num_handlers = 1;
+    p_first_free_SFD->dir_entry = *p_ent;
+    p_first_free_SFD->lock.mode = 0;
+    p_first_free_SFD->lock.count = 0;
+    p_first_free_SFD->lock.wcount = 0;
+    p_first_free_SFD->lock.owner = NULL;
+    p_first_free_SFD->lock.resource = 0;
+    VFiPFFAT_InitFFD(&p_first_free_SFD->ffd, NULL, p_ent->p_vol, &p_first_free_SFD->dir_entry.start_cluster);
+
+    if ((p_vol->cluster_link.flag & 1) != 0) {
+        p_first_free_SFD->ffd.cluster_link.buffer = &p_vol->cluster_link.buffer[sfd_num * p_vol->cluster_link.link_max];
+        VFipf_memset(p_first_free_SFD->ffd.cluster_link.buffer, 0, 4 * p_vol->cluster_link.link_max);
+        p_first_free_SFD->ffd.cluster_link.max_count = p_vol->cluster_link.link_max;
+        p_first_free_SFD->ffd.cluster_link.interval = p_vol->cluster_link.interval;
+        p_first_free_SFD->ffd.cluster_link.interval_offset = 0;
+        p_first_free_SFD->ffd.cluster_link.position = 0;
+        p_first_free_SFD->ffd.cluster_link.save_index = 0;
+        if (p_ent->file_size) {
+            if (p_first_free_SFD->ffd.cluster_link.max_count) {
+                *p_first_free_SFD->ffd.cluster_link.buffer = p_ent->start_cluster;
+                ++p_first_free_SFD->ffd.cluster_link.position;
+            }
+        }
+    }
+
+    return p_first_free_SFD;
+}
+
+// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
+s32 VFiPFFILE_createEmptyFile(struct PF_VOLUME* p_vol, struct PF_DIR_ENT* p_file_ent, struct PF_STR* p_filename, u32 namelength) {
+    struct PF_DIR_ENT ent;
+    u8 buf[32];
+    u32 position;
+    u8 num_entry_LFNs;
+    u32 i;
+    u8 sum;
+    u32 OldSector;
+    u32 NextChain[2];
+    struct PF_FFD ffd;
+    struct PF_FAT_HINT hint;
+    u32 success_size;
+    s32 pozIdx;
+    s32 err;
+
+    ent = *p_file_ent;
+    VFiPFFAT_InitFFD(&ffd, &hint, ent.p_vol, &ent.start_cluster);
+
+    if (p_vol->num_opened_files >= 5) {
+        return 21;
+    }
+
+    err = VFiPFPATH_parseShortName((s8*)p_file_ent->short_name, p_filename);
+    if (err != 0) {
+        if (p_file_ent->short_name[0] == 0) {
+            return 1;
+        }
+    }
+
+    if (err != 0) {
+        err = VFiPFENT_AdjustSFN(&ent, (s8*)p_file_ent->short_name); /* &ent not p_file_ent */
+        if (err) {
+            return err;
+        }
+        if (VFiPFSTR_GetCodeMode(p_filename) == 1) {
+            VFiPFPATH_transformInUnicode((u16*)p_file_ent->long_name, (const s8*)VFiPFSTR_GetStrPos(p_filename, 1));
+        } else {
+            VFipf_w_strcpy((u16*)p_file_ent->long_name, (const u16*)VFiPFSTR_GetStrPos(p_filename, 1));
+        }
+    } else {
+        p_file_ent->long_name[0] = 0;
+    }
+
+    if (p_vol->bpb.fat_type == FAT_32) {
+        p_file_ent->start_cluster = 1;
+    } else {
+        p_file_ent->start_cluster = 0;
+    }
+
+    p_file_ent->file_size = 0;
+    p_file_ent->p_vol = p_vol;
+    p_file_ent->small_letter_flag = 0;
+    p_file_ent->attr = 0x20;
+
+    p_file_ent->create_time_ms = VFiPFENT_getcurrentDateTimeForEnt(&p_file_ent->create_date, &p_file_ent->create_time);
+    p_file_ent->access_date = p_file_ent->create_date;
+    p_file_ent->modify_time = p_file_ent->create_time;
+    p_file_ent->modify_date = p_file_ent->create_date;
+
+    if (p_file_ent->long_name[0] != 0 && (p_file_ent->small_letter_flag & 0x18) == 0) {
+        num_entry_LFNs = namelength / 13 + (namelength % 13 != 0);
+        err = VFiPFENT_allocateEntryPos(p_file_ent, num_entry_LFNs + 1, &ffd, NextChain, p_filename, (u32*)&pozIdx);
+        if (err) {
+            return err;
+        }
+
+        if ((lbl_8053B248.setting & 2) == 2) {
+            VFiPFPATH_AdjustExtShortName((s8*)p_file_ent->short_name, pozIdx);
+        }
+
+        p_file_ent->num_entry_LFNs = num_entry_LFNs;
+        OldSector = p_file_ent->entry_sector;
+        sum = VFiPFENT_CalcCheckSum(p_file_ent);
+
+        position = (u32)NextChain;
+        for (i = num_entry_LFNs; i >= 1; i--) {
+            VFiPFENT_storeLFNEntryFieldsToBuf(buf, p_file_ent, i, sum, i == num_entry_LFNs);
+            err = VFiPFSEC_WriteData(p_vol, buf, OldSector, p_file_ent->entry_offset, 32, &success_size, 0);
+            if (err) {
+                return err;
+            }
+            if (success_size != 32) {
+                return 17;
+            }
+            p_file_ent->entry_offset += 32;
+            if (p_file_ent->entry_offset >= p_vol->bpb.bytes_per_sector) {
+                p_file_ent->entry_offset = 0;
+                OldSector = *(u32*)position;
+                position += 4;
+            }
+        }
+        p_file_ent->entry_sector = OldSector;
+    } else {
+        err = VFiPFENT_allocateEntry(p_file_ent, 1, &ffd, NextChain, p_filename);
+        if (err) {
+            return err;
+        }
+    }
+
+    if (p_file_ent->start_cluster == 1) {
+        p_file_ent->start_cluster = 0;
+    }
+
+    return VFiPFENT_updateEntry(p_file_ent, 1);
+}
+
+// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
+s32 VFiPFFILE_p_fopen(struct PF_VOLUME* p_vol, struct PF_STR* p_path_str, s32 mode, struct PF_FILE** pp_file) {
+    struct PF_DIR_ENT ent;
+    struct PF_ENT_ITER iter;
+    struct PF_SFD* p_sfd;
+    struct PF_FILE* p_file;
+    s32 err;
+    u16 access_time;
+    struct PF_STR file_str;
+    struct PF_STR dir_str;
+    struct PF_FFD ffd;
+    struct PF_FAT_HINT hint;
+    s8 tmp_local[512];
+    s32 namelength;
+
+    *pp_file = NULL;
+
+    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, p_path_str, 1);
+    if (err != 0) {
+        return err;
+    }
+
+    if ((ent.attr & 0x10) == 0) {
+        return 1;
+    }
+
+    err = VFiPFPATH_SplitPath(p_path_str, &dir_str, &file_str);
+    if (err != 0) {
+        return 1;
+    }
+
+    namelength = VFiPFSTR_StrNumChar(&file_str, 1);
+    if (namelength > 255) {
+        return 1;
+    }
+
+    if (VFiPFSTR_GetCodeMode(&file_str) == 2) {
+        VFiPFPATH_transformFromUnicodeToNormal(tmp_local, (const u16*)VFiPFSTR_GetStrPos(&file_str, 1));
+    }
+    VFiPFSTR_SetLocalStr(&file_str, tmp_local);
+
+    if ((mode & 2) != 0) {
+        VFiPFFAT_InitFFD(&ffd, &hint, ent.p_vol, &ent.start_cluster);
+        err = VFiPFENT_findEntry(&ffd, &ent, 0, &file_str, 0x7F, 0);
+        if (err != 0) {
+            return 3;
+        }
+
+        if ((mode & 8) != 0 && (ent.attr & 1) != 0) {
+            return 10;
+        }
+
+        if ((ent.attr & 0x10) != 0) {
+            return 23;
+        }
+
+        VFiPFENT_getcurrentDateTimeForEnt(&ent.access_date, &access_time);
+    } else {
+        if (namelength + ent.path_len > 259) {
+            return 1;
+        }
+
+        err = VFiPFFILE_createEmptyFile(p_vol, &ent, &file_str, namelength);
+        if (err == 8) {
+            if ((mode & 0x10) != 0) {
+                return 8;
+            }
+
+            if ((mode & 1) != 0) {
+                s32 is_open;
+                struct PF_DIR_ENT* p_open_ent;
+                p_open_ent = NULL;
+                if (&ent == NULL) {
+                    is_open = 0;
+                } else {
+                    VFiPFFILE_GetOpenedFile(&ent, &p_open_ent);
+                    is_open = (p_open_ent != NULL);
+                }
+                if (is_open) {
+                    return 8;
+                }
+            }
+
+            if ((ent.attr & 1) != 0 && ((mode & 1) != 0 || (mode & 4) != 0 || (mode & 8) != 0)) {
+                return 10;
+            }
+
+            if ((ent.attr & 0x10) != 0) {
+                return 23;
+            }
+
+            if ((mode & 1) != 0) {
+                if (ent.start_cluster >= 2 && ent.start_cluster != (u32)-1 && ent.file_size != 0) {
+                    VFiPFFAT_FreeChain(&iter.ffd, ent.start_cluster, -1, ent.file_size);
+                }
+                ent.start_cluster = 0;
+                ent.file_size = 0;
+                VFiPFENT_getcurrentDateTimeForEnt(&ent.modify_date, &ent.modify_time);
+                ent.access_date = ent.modify_date;
+            } else {
+                VFiPFENT_getcurrentDateTimeForEnt(&ent.access_date, &access_time);
+            }
+        } else if (err != 0) {
+            return err;
+        }
+    }
+
+    p_vol = ent.p_vol;
+    p_sfd = VFiPFFILE_GetSFD(p_vol, &ent);
+    if (p_sfd == NULL) {
+        return 21;
+    }
+
+    p_file = VFiPFFILE_GetFreeUFD_inl(p_vol);
+    if (p_file == NULL) {
+        p_sfd->num_handlers--;
+        if (p_sfd->num_handlers == 0) {
+            p_sfd->stat &= ~1;
+            p_sfd->ffd.cluster_link.buffer = 0;
+        }
+        return 22;
+    }
+
+    p_file->p_sfd = p_sfd;
+    p_file->stat = 1;
+    p_file->open_mode = mode;
+    p_file->last_error = 0;
+    p_file->lock_count = 0;
+    VFiPFFAT_InitHint(&p_file->hint);
+
+    VFiPFFILE_Cursor_Initialize_inl(p_file);
+
+    if ((mode & 0x1) != 0) {
+        p_file->p_sfd->stat |= 4u;
+    }
+    if ((p_file->open_mode & 4) != 0) {
+        VFiPFFILE_Cursor_MoveToEnd_inl(p_file);
+    }
+
+    *pp_file = p_file;
+    return 0;
+}
+
+// ---------------------------------------------------------------- pf_file / pf_cluster (adapted)
+
+s32 VFiPFFILE_p_fread(PF_VOLUME* p_vol, u8* p_buf, u32 size, u32 count, PF_FILE* p_file, u32* p_count_read) {
+    u32 size_read;
+    s32 err;
+
+    size_read = 0;
+    *p_count_read = 0;
+    if ((p_file->open_mode & 8) == 0 && ((p_file->open_mode & 1) != 0 || (p_file->open_mode & 4) != 0)) {
+        return 10;
+    }
+    if ((p_file->p_sfd->lock.mode & 3) != 0 && p_file->lock_count == 0) {
+        return 25;
+    }
+    if (p_file->cursor.position >= p_file->p_sfd->dir_entry.file_size) {
+        return 28;
+    }
+    err = VFiPFFILE_Cursor_Read(p_file, p_buf, size * count, &size_read);
+    *p_count_read = size_read / size;
+    if (err != 0) {
+        return err;
+    }
+    return 0;
+}
+
+s32 VFiPFFILE_p_fwrite(struct PF_VOLUME* p_vol, u8* p_buf, u32 size, u32 count, struct PF_FILE* p_file, u32* p_count_written) {
+    u32 append_size;
+    struct PF_CACHE_PAGE* p_page;
+    u32 size_written;
+    s32 err;
+
+    size_written = 0;
+    *p_count_written = 0;
+    if ((p_file->open_mode & 8) == 0 && (p_file->open_mode & 2) != 0) {
+        return 10;
+    }
+    if ((p_file->p_sfd->lock.mode & 3) != 0 && ((p_file->p_sfd->lock.mode & 1) != 0 || (p_file->p_sfd->lock.mode & 2) != 0 && !p_file->lock_count)) {
+        return 25;
+    }
+
+    if ((p_file->open_mode & 4) != 0) {
+        pffile_move_cursor(p_file, p_file->p_sfd->dir_entry.file_size);
+    }
+
+    if (p_file->cursor.position > p_file->p_sfd->dir_entry.file_size) {
+        append_size = p_file->cursor.position - p_file->p_sfd->dir_entry.file_size;
+        p_file->cursor.position = p_file->p_sfd->dir_entry.file_size;
+        p_file->cursor.file_sector_index = p_file->cursor.position >> p_vol->bpb.log2_bytes_per_sector;
+        p_file->cursor.offset_in_sector = p_file->cursor.position & (p_vol->bpb.bytes_per_sector - 1);
+        err = VFiPFCACHE_AllocateDataPage(p_vol, -1, &p_page);
+        switch (err) { case 0: break; default: return err; }
+        VFipf_memset(p_page->p_buf, 0, p_vol->bpb.bytes_per_sector);
+        while (append_size) {
+            if (append_size > p_vol->bpb.bytes_per_sector) {
+                err = VFiPFFILE_Cursor_Write(p_file, p_page->p_buf, p_vol->bpb.bytes_per_sector, &size_written);
+                switch (err) { case 0: break; default: return err; }
+            } else {
+                err = VFiPFFILE_Cursor_Write(p_file, p_page->p_buf, append_size, &size_written);
+                switch (err) { case 0: break; default: return err; }
+                break;
+            }
+            append_size -= p_vol->bpb.bytes_per_sector;
+        }
+        VFiPFCACHE_FreeDataPage(p_vol, p_page);
+    }
+    err = VFiPFFILE_Cursor_Write(p_file, p_buf, size * count, &size_written);
+    *p_count_written = size_written / size;
+    switch (err) { case 0: break; default: return err; }
+    return 0;
+}
+
+s32 VFiPFFILE_p_finfo(PF_FILE* p_file, PF_INFO* p_info) {
+    PF_VOLUME* p_vol;
+    u32 cluster_size;
+    u32 rem;
+    s32 err;
+
+    p_file->p_sfd->ffd.p_hint = &p_file->hint;
+    if (p_file == NULL) {
+        p_vol = NULL;
+    } else {
+        p_vol = p_file->p_sfd->dir_entry.p_vol;
+    }
+    p_info->file_size = p_file->p_sfd->dir_entry.file_size;
+    p_info->io_pointer = p_file->cursor.position;
+    cluster_size = p_vol->bpb.bytes_per_sector << p_vol->bpb.log2_sectors_per_cluster;
+    if (p_file->p_sfd->dir_entry.start_cluster != 0) {
+        err = VFiPFCLUSTER_GetAppendSize(p_file, &p_info->allocated_size);
+        if (err != 0) {
+            return err;
+        }
+        rem = p_file->p_sfd->dir_entry.file_size % cluster_size;
+        p_info->empty_size = p_info->allocated_size + (rem != 0 ? cluster_size - rem : 0);
+    } else {
+        p_info->allocated_size = 0;
+        p_info->empty_size = 0;
+    }
+    p_info->lock_mode = p_file->p_sfd->lock.mode & 3;
+    p_info->lock_owner = p_file->p_sfd->lock.owner;
+    p_info->lock_count = p_file->lock_count;
+    p_info->lock_tcount = p_file->p_sfd->lock.count;
+    return 0;
+}
+
+s32 VFiPFFILE_GetOpenedFile(PF_DIR_ENT* p_ent, PF_DIR_ENT** pp_open_ent) {
+    int i;
+
+    if (p_ent == NULL || pp_open_ent == NULL || p_ent->p_vol == NULL) {
+        return 10;
+    }
+    *pp_open_ent = NULL;
+    for (i = 0; i < 5; i++) {
+        if ((p_ent->p_vol->sfds[i].stat & 1) && (p_ent->p_vol->sfds[i].stat & 2) &&
+            p_ent->p_vol == p_ent->p_vol->sfds[i].dir_entry.p_vol &&
+            p_ent->entry_sector == p_ent->p_vol->sfds[i].dir_entry.entry_sector &&
+            p_ent->entry_offset == p_ent->p_vol->sfds[i].dir_entry.entry_offset) {
+            *pp_open_ent = &p_ent->p_vol->sfds[i].dir_entry;
+        }
+    }
+    return 0;
+}
+
+void VFiPFFILE_FinalizeAllFiles(PF_VOLUME* p_vol) {
+    u16 i;
+    PF_SFD* p_sfd;
+
+    for (i = 0; i < 5; i++) {
+        p_sfd = &p_vol->sfds[i];
+        p_sfd->stat = 0;
+        VFiPFFAT_FinalizeFFD(&p_sfd->ffd);
+    }
+    p_vol->ufds[0].stat &= ~1;
+    p_vol->ufds[1].stat &= ~1;
+    p_vol->ufds[2].stat &= ~1;
+    p_vol->ufds[3].stat &= ~1;
+    p_vol->ufds[4].stat &= ~1;
+    p_vol->num_opened_files = 0;
+}
+
+s32 VFiPFFILE_remove(PF_STR* p_path_str) {
+    PF_DIR_ENT* p_open;
+    PF_ENT_ITER iter;
+    PF_DIR_ENT ent;
+    PF_DIR_ENT* p_ent;
+    PF_VOLUME* p_vol;
+    s32 err;
+    u32 start_cluster;
+
+    if (p_path_str == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = VFiPFPATH_GetVolumeFromPath(p_path_str);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    err = VFiPFVOL_CheckForWrite(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    p_vol->cache.signature = NULL;
+    err = VFiPFENT_ITER_GetEntryOfPath(&iter, &ent, p_vol, p_path_str, 0);
+    switch (err) {
+    case 0:
+        break;
+    default:
+        goto after_free;
+    }
+    // HYPOTHESIS: 0x19 is the directory, volume, and read-only attributes.
+    if ((ent.attr & 0x19) != 0) {
+        err = 11;
+        goto after_free;
+    }
+    p_ent = &ent;
+    p_open = NULL;
+    {
+        u32 opened;
+
+        if (p_ent == NULL) {
+            opened = 0;
+        } else {
+            VFiPFFILE_GetOpenedFile(p_ent, &p_open);
+            // HYPOTHESIS: the opened test is a 0/1 value, not a direct pointer compare.
+            opened = (-(u32)p_open | (u32)p_open) >> 31;
+        }
+        if (opened != 0) {
+            err = 0x13;
+            goto after_free;
+        }
+    }
+    start_cluster = ent.start_cluster;
+    err = VFiPFENT_RemoveEntry(&ent, &iter);
+    switch (err) {
+    case 0:
+        break;
+    default:
+        goto after_free;
+    }
+    err = VFiPFFAT_FreeChain(&iter.ffd, start_cluster, (u32)-1, ent.file_size);
+after_free:
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    err = VFiPFCACHE_FlushFATCache(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+    }
+    return err;
+}
+
+s32 VFiPFFILE_fopen(PF_STR* p_path_str, s32 mode, PF_FILE** pp_file) {
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (pp_file == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    *pp_file = NULL;
+    if (p_path_str == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = VFiPFPATH_GetVolumeFromPath(p_path_str);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    if (VFiPFDRV_IsWProtected(p_vol) != 0 && mode != 2) {
+        return 11;
+    }
+    err = VFiPFFILE_p_fopen(p_vol, p_path_str, mode, pp_file);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    p_vol->num_opened_files++;
+    return err;
+}
+
+// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
+s32 VFiPFFILE_fclose(struct PF_FILE* p_file) {
+    struct PF_VOLUME* p_vol;
+    s32 err;
+
+    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+
+    if (VFiPFDRV_IsWProtected(p_vol) && p_file->open_mode != 2) {
+        return 11;
+    }
+
+    if (!p_file || !p_file->p_sfd || (p_file->stat & 1) == 0 || (p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+
+    if ((p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    p_vol->cache.signature = p_file;
+
+    if (p_file->p_sfd->num_handlers - 1 <= 0 && (p_file->p_sfd->dir_entry.attr & 0x19) == 0 && !VFiPFDRV_IsWProtected(p_vol) && ((p_file->p_sfd->stat & 4) || (p_vol->file_config & 1) != 1)) {
+        err = VFiPFENT_updateEntry(&p_file->p_sfd->dir_entry, 1);
+    }
+
+    if (p_file->lock_count > 0) {
+        if (p_file->p_sfd->lock.mode & 1) {
+            p_file->p_sfd->lock.count -= p_file->lock_count;
+            p_file->lock_count = 0;
+            if (p_file->p_sfd->lock.count == 0) {
+                VFiPF_UnLockFile(p_file);
+            }
+            p_file->p_sfd->lock.mode &= ~3;
+        } else if (p_file->p_sfd->lock.owner != p_file) {
+            err = 25;
+        } else {
+            p_file->p_sfd->lock.count = 0;
+            p_file->lock_count = 0;
+            p_file->p_sfd->lock.owner = NULL;
+            VFiPF_UnLockFile(p_file);
+            p_file->p_sfd->lock.mode &= ~3;
+        }
+    }
+
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_file->p_sfd->ffd.p_vol->last_error = err;
+        p_file->last_error = err;
+    } else {
+        if (p_vol->cache.mode & 2) {
+            err = VFiPFCACHE_FlushFATCache(p_vol);
+            if (err) {
+                lbl_8053B248.last_error = err;
+                p_file->p_sfd->ffd.p_vol->last_error = err;
+                p_file->last_error = err;
+            } else {
+                err = VFiPFCACHE_FlushDataCacheSpecific(p_vol, p_file);
+                if (err) {
+                    lbl_8053B248.last_error = err;
+                    p_file->p_sfd->ffd.p_vol->last_error = err;
+                    p_file->last_error = err;
+                }
+            }
+        }
+        if (err == 0) {
+            VFiPFFILE_ReleaseSFD_inl(p_file->p_sfd);
+            VFiPFFILE_ReleaseUFD_inl(p_file);
+            p_vol->num_opened_files--;
+        }
+    }
+
+    p_vol->cache.signature = NULL;
+    return err;
+}
+
+s32 VFiPFFILE_fread(u8* p_buf, u32 size, u32 count, PF_FILE* p_file, u32* p_count_read) {
+    const u8* base;
+    PF_SFD* p_sfd;
+    PF_VOLUME* p_vol;
+    u32 bit0;
+    u32 size_read;
+    s32 err;
+
+    if (p_count_read == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    *p_count_read = 0;
+    base = (const u8*)&lbl_8053B248;
+    if (base > (const u8*)p_file || base + sizeof(lbl_8053B248) < (const u8*)p_file) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if (p_file == NULL) {
+        p_vol = NULL;
+    } else {
+        p_vol = p_file->p_sfd->dir_entry.p_vol;
+    }
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 0x26;
+        p_file->p_sfd->ffd.p_vol->last_error = 0x26;
+        p_file->last_error = 0x26;
+        return 0x26;
+    }
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    if (p_file == NULL) {
+        goto bad26;
+    }
+    p_sfd = p_file->p_sfd;
+    if (p_sfd == NULL) {
+        goto bad26;
+    }
+    if ((p_file->stat & 1) == 0) {
+        goto bad26;
+    }
+    bit0 = p_sfd->stat & 1;
+    if (bit0 == 0) {
+        goto bad26;
+    }
+    if ((p_sfd->stat & 2) != 0) {
+        goto check_sfd_again;
+    }
+bad26:
+    lbl_8053B248.last_error = 0x26;
+    p_vol->last_error = 0x26;
+    return 0x26;
+check_sfd_again:
+    if (bit0 == 0) {
+        goto bad26b;
+    }
+    if ((p_sfd->stat & 2) != 0) {
+        goto sfd_ok;
+    }
+bad26b:
+    lbl_8053B248.last_error = 0x26;
+    p_vol->last_error = 0x26;
+    return 0x26;
+sfd_ok:
+    if (p_buf == NULL || count == 0 || size == 0) {
+        lbl_8053B248.last_error = 10;
+        p_file->p_sfd->ffd.p_vol->last_error = 10;
+        p_file->last_error = 10;
+        return 10;
+    }
+    p_vol->cache.signature = p_file;
+    err = VFiPFFILE_p_fread(p_vol, p_buf, size, count, p_file, &size_read);
+    *p_count_read = size_read;
+    p_vol->cache.signature = NULL;
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_file->p_sfd->ffd.p_vol->last_error = err;
+        p_file->last_error = err;
+    }
+    return err;
+}
+
+s32 VFiPFFILE_fwrite(u8* p_buf, u32 size, u32 count, struct PF_FILE* p_file, u32* p_count_written) {
+    struct PF_VOLUME* p_vol;
+    u32 count_written;
+    s32 err;
+
+    if (p_count_written == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    *p_count_written = 0;
+
+    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 38;
+        p_file->p_sfd->ffd.p_vol->last_error = 38;
+        p_file->last_error = 38;
+        return 38;
+    }
+
+    err = VFiPFVOL_CheckForWrite(p_vol);
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+
+    if (!p_file || !p_file->p_sfd || (p_file->stat & 1) == 0 || (p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
+        lbl_8053B248.last_error = 38;
+        p_vol->last_error = 38;
+        return 38;
+    }
+
+    if ((p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
+        lbl_8053B248.last_error = 38;
+        p_vol->last_error = 38;
+        return 38;
+    }
+
+    if (p_buf == NULL || count == 0 || size == 0) {
+        lbl_8053B248.last_error = 10;
+        p_file->p_sfd->ffd.p_vol->last_error = 10;
+        p_file->last_error = 10;
+        return 10;
+    }
+
+    p_vol->cache.signature = p_file;
+    err = VFiPFFILE_p_fwrite(p_vol, p_buf, size, count, p_file, &count_written);
+    *p_count_written = count_written;
+    p_vol->cache.signature = NULL;
+
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_file->p_sfd->ffd.p_vol->last_error = err;
+        p_file->last_error = err;
+    }
+
+    if (count_written > 0) {
+        VFiPFENT_getcurrentDateTimeForEnt(&p_file->p_sfd->dir_entry.modify_date, &p_file->p_sfd->dir_entry.modify_time);
+        p_file->p_sfd->dir_entry.access_date = p_file->p_sfd->dir_entry.modify_date;
+        p_file->p_sfd->stat |= 4;
+    }
+
+    return err;
+}
+
+// TODO: clean up - body adapted from the ogws pf_file.c donor; give variables real names
+s32 VFiPFFILE_fseek(struct PF_FILE* p_file, s32 lOffset, s32 nOrigin) {
+    struct PF_VOLUME* p_vol;
+    s32 err;
+    u32 file_io;
+    u32 wk_offset;
+
+    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    p_vol = (p_file == 0) ? (0) : (p_file->p_sfd->dir_entry.p_vol);
+    if (p_vol == 0) {
+        lbl_8053B248.last_error = 38;
+        return 38;
+    }
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    if (((((!p_file) || (!p_file->p_sfd)) || ((p_file->stat & 1) == 0)) || ((p_file->p_sfd->stat & 1) == 0)) || ((p_file->p_sfd->stat & 2) == 0)) {
+        lbl_8053B248.last_error = 38;
+        p_vol->last_error = 38;
+        return 38;
+    }
+    if (((p_file->p_sfd->stat & 1) == 0) || ((p_file->p_sfd->stat & 2) == 0)) {
+        lbl_8053B248.last_error = 38;
+        p_vol->last_error = 38;
+        return 38;
+    }
+    switch (nOrigin) {
+        case 1:
+            file_io = p_file->cursor.position;
+            break;
+        case 0:
+            file_io = 0;
+            break;
+        case 2:
+            file_io = p_file->p_sfd->dir_entry.file_size;
+            break;
+        default:
+            lbl_8053B248.last_error = 10;
+            p_file->p_sfd->ffd.p_vol->last_error = 10;
+            p_file->last_error = 10;
+            return 10;
+    }
+
+    if (lOffset & 0x80000000) {
+        wk_offset = ((~lOffset) & 0x7FFFFFFF) + 1;
+        if (file_io < wk_offset) {
+            lbl_8053B248.last_error = 10;
+            p_file->p_sfd->ffd.p_vol->last_error = 10;
+            p_file->last_error = 10;
+            return 10;
+        }
+        file_io -= wk_offset;
+    } else {
+        if (((u32)lOffset) > (0xFFFFFFFF - file_io)) {
+            lbl_8053B248.last_error = 37;
+            p_file->p_sfd->ffd.p_vol->last_error = 37;
+            p_file->last_error = 37;
+            return 37;
+        }
+        file_io += lOffset;
+    }
+    VFiPFFILE_Cursor_Initialize_inl(p_file);
+    VFiPFFILE_Cursor_SetPosition_inl(p_file, file_io);
+    return err;
+}
+
+s32 VFiPFFILE_finfo(struct PF_FILE* p_file, struct PF_INFO* p_info) {
+    struct PF_VOLUME* p_vol;
+    struct PF_CURSOR save_cursor;
+    struct PF_FAT_HINT save_hint;
+    s32 err;
+
+    if ((u32)&lbl_8053B248 > (u32)p_file || (u32)&lbl_8053B248 + 0x27FB8 < (u32)p_file) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    p_vol = (p_file == NULL) ? NULL : p_file->p_sfd->dir_entry.p_vol;
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 38;
+        return 38;
+    }
+
+    err = VFiPFVOL_CheckForRead(p_vol);
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_file->p_sfd->ffd.p_vol->last_error = err;
+        p_file->last_error = err;
+        return err;
+    }
+
+    if (!p_file || !p_file->p_sfd || (p_file->stat & 1) == 0 || (p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
+        lbl_8053B248.last_error = 38;
+        p_vol->last_error = 38;
+        return 38;
+    }
+
+    if ((p_file->p_sfd->stat & 1) == 0 || (p_file->p_sfd->stat & 2) == 0) {
+        lbl_8053B248.last_error = 38;
+        p_vol->last_error = 38;
+        return 38;
+    }
+
+    if (p_info == NULL) {
+        lbl_8053B248.last_error = 10;
+        p_file->p_sfd->ffd.p_vol->last_error = 10;
+        p_file->last_error = 10;
+        return 10;
+    }
+
+    p_vol->cache.signature = p_file;
+    save_cursor = p_file->cursor;
+    save_hint = p_file->hint;
+
+    err = VFiPFFILE_p_finfo(p_file, p_info);
+
+    p_file->cursor = save_cursor;
+    p_file->hint = save_hint;
+    p_vol->cache.signature = NULL;
+
+    if (err) {
+        lbl_8053B248.last_error = err;
+        p_file->p_sfd->ffd.p_vol->last_error = err;
+        p_file->last_error = err;
+        return err;
+    }
+
+    return 0;
+}
+s32 fn_803BD16C(struct PF_STR* p_path, struct PF_STR* p_dir_path, struct PF_STR* p_filename, u32 wildcard) {
+    s8* p;
+    s8* p_tail_prev;
+    u32 code_mode;
+    struct PF_STR token;
+    struct PF_STR token_prev;
+    s32 err;
+
+    if (p_dir_path == NULL) {
+        return 10;
+    }
+
+    code_mode = VFiPFSTR_GetCodeMode(p_path);
+    fn_803A9A70(p_dir_path, code_mode);
+    fn_803A9A70(p_filename, code_mode);
+
+    p_dir_path->p_head = NULL;
+    if (p_filename != NULL) {
+        p_filename->p_head = NULL;
+    }
+
+    if (VFiPFSTR_StrNCmp(p_path, lbl_8059FE60, 1, 1, 1) == 0) {
+        VFiPFSTR_MoveStrPos(p_path, 2);
+    }
+
+    p = (s8*)p_path->p_head;
+    token.p_head = p;
+    token.p_tail = p;
+    token.code_mode = code_mode;
+    err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard);
+
+    switch (err) { case 0: break; default: return err; }
+
+    if (token.p_head == NULL || (u16)VFiPFSTR_StrLen(&token) == 0) {
+        return 2;
+    }
+
+    if (p_path->p_tail < token.p_tail) {
+        return 2;
+    }
+
+    token_prev = token;
+
+    while (1) {
+        if (VFiPFSTR_StrNCmp(&token, lbl_8059FE64, 2, 0, 1) == 0) {
+            p = (s8*)token_prev.p_tail;
+            break;
+        }
+
+        err = VFiPFPATH_GetNextTokenOfPath(&token, wildcard);
+        switch (err) { case 0: break; default: return err; }
+
+        if ((u16)VFiPFSTR_StrLen(&token) == 0) {
+            return 2;
+        }
+
+        if (p_path->p_tail < token.p_tail) {
+            break;
+        }
+
+        if (token.p_head == NULL) {
+            break;
+        }
+
+        p_tail_prev = (s8*)token_prev.p_tail;
+        p = p_tail_prev;
+        token_prev = token;
+    }
+
+    p_dir_path->p_head = p_path->p_head;
+    p_dir_path->p_tail = p;
+    if (p_filename != NULL) {
+        *p_filename = token_prev;
+    }
+
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+u16 VFiPFPATH_GetNextCharOfPattern(struct PF_STR* p_pattern, u32 is_long_name) {
+    u16 twc;
+    u16 wc;
+    u16 tmp_wc;
+    s8 pattern[3];
+
+    if (p_pattern->code_mode == 1) {
+        pattern[0] = *p_pattern->p_head++;
+        pattern[1] = 0;
+
+        if (pattern[0] == 0 || p_pattern->p_tail < p_pattern->p_head) {
+            return 0;
+        }
+
+        if (lbl_8053B248.codeset.is_oem_mb_char(pattern[0], 1) != 0) {
+            pattern[1] = *p_pattern->p_head++;
+            twc = ((u8)pattern[0] << 8) + (u8)pattern[1];
+        } else {
+            twc = pattern[0];
+        }
+
+        if (is_long_name != 0) {
+            lbl_8053B248.codeset.oem2unicode(pattern, &twc);
+        }
+    } else {
+        pattern[0] = *(u16*)p_pattern->p_head;
+        pattern[1] = (s8)((*(u16*)p_pattern->p_head) >> 8);
+        p_pattern->p_head += 2;
+        pattern[2] = 0;
+
+        if ((pattern[0] == 0 && pattern[1] == 0) || p_pattern->p_tail < p_pattern->p_head) {
+            return 0;
+        }
+
+        twc = ((u8)pattern[1] << 8) + (u8)pattern[0];
+
+        if (is_long_name == 0) {
+            lbl_8053B248.codeset.unicode2oem(&twc, (s8*)&wc);
+            if (lbl_8053B248.codeset.is_oem_mb_char(wc >> 8, 1) != 0) {
+                twc = wc;
+            } else {
+                twc = pattern[0];
+            }
+        }
+    }
+
+    twc = (twc >= 0x61 && twc <= 0x7A) ? twc - 0x20 : twc;
+
+    if (is_long_name != 0) {
+        if (VFiPFPATH_UNI_ConvertFWchar_inl(twc, &tmp_wc) == 1) {
+            twc = tmp_wc;
+        }
+    } else {
+        if (VFiPFPATH_OEM_ConvertFWchar_inl((const s8*)&twc, &tmp_wc) == 1) {
+            twc = tmp_wc;
+        }
+    }
+
+    return twc;
+}
+
+u32 VFiPFPATH_DoMatchFileNameWithPattern(u16 c_name, PF_FILE_NAME_ITER* p_name, u16 c_pat, PF_STR* p_pattern, u32 is_long_name) {
+    PF_FILE_NAME_ITER tmp_name;
+    PF_STR tmp_pat;
+
+    while (c_pat != 0) {
+        switch (c_pat) {
+        case '?':
+            if (c_name == 0) {
+                return 0;
+            }
+            break;
+        case '*':
+            c_pat = VFiPFPATH_GetNextCharOfPattern(p_pattern, is_long_name);
+            while (c_pat == '*' || c_pat == '?') {
+                c_pat = VFiPFPATH_GetNextCharOfPattern(p_pattern, is_long_name);
+            }
+            if (c_pat == 0) {
+                return 1;
+            }
+            while (c_name != 0) {
+                if (c_name == c_pat) {
+                    tmp_name = *p_name;
+                    tmp_pat = *p_pattern;
+                    c_name = VFiPFPATH_GetNextCharOfFileName(&tmp_name);
+                    c_pat = VFiPFPATH_GetNextCharOfPattern(&tmp_pat, is_long_name);
+                    if (VFiPFPATH_DoMatchFileNameWithPattern(c_name, &tmp_name, c_pat, &tmp_pat, is_long_name) != 0) {
+                        return 1;
+                    }
+                }
+                c_name = VFiPFPATH_GetNextCharOfFileName(p_name);
+            }
+            return 0;
+        default:
+            if (c_name != c_pat) {
+                return 0;
+            }
+            break;
+        }
+        c_name = VFiPFPATH_GetNextCharOfFileName(p_name);
+        c_pat = VFiPFPATH_GetNextCharOfPattern(p_pattern, is_long_name);
+    }
+    return c_name == 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+s32 VFiPFPATH_cmpNameImpl(const s8* sName, const s8* sPattern, u32* p_is_end) {
+    s32 pw;
+    s32 nw;
+    s32 ret;
+    u16 p;
+    u16 n;
+    u16 tp;
+    u16 tn;
+
+    while (*sPattern != '\0') {
+        pw = lbl_8053B248.codeset.oem_char_width(sPattern);
+        nw = lbl_8053B248.codeset.oem_char_width(sName);
+
+        p = (pw == 1) ? (VFipf_toupper(*sPattern)) : ((u16)VFiPF_GET_LE_U16((const u8*)sPattern));
+        n = (nw == 1) ? (VFipf_toupper(*sName)) : ((u16)VFiPF_GET_LE_U16((const u8*)sName));
+
+        if (pw == 2 && VFiPFPATH_OEM_ConvertFWchar_inl(sPattern, &tp) == 1) {
+            p = tp;
+        }
+
+        if (nw == 2 && VFiPFPATH_OEM_ConvertFWchar_inl(sName, &tn) == 1) {
+            n = tn;
+        }
+
+        sPattern += pw;
+
+        switch (p) {
+            case '?': {
+                if (n == 0) {
+                    return 1;
+                }
+                break;
+            }
+            case '*': {
+                do {
+                    pw = lbl_8053B248.codeset.oem_char_width(sPattern);
+                    p = (pw == 1) ? (VFipf_toupper(*sPattern)) : ((u16)VFiPF_GET_LE_U16((const u8*)sPattern));
+
+                    sPattern += pw;
+
+                    if (p == '?') {
+                        if (n == 0) {
+                            return 1;
+                        }
+                        sName += nw;
+                        nw = lbl_8053B248.codeset.oem_char_width(sName);
+                        n = (nw == 1) ? (VFipf_toupper(*sName)) : ((u16)VFiPF_GET_LE_U16((const u8*)sName));
+                    }
+                } while (p == '?' || p == '*');
+
+                if (p == 0) {
+                    return 0;
+                }
+
+                while (n != 0) {
+                    sName += nw;
+                    if (n == p) {
+                        ret = VFiPFPATH_cmpNameImpl(sName, sPattern, p_is_end);
+                        if (ret == 0) {
+                            return 0;
+                        }
+                        if (*p_is_end != 0) {
+                            return ret;
+                        }
+                    }
+
+                    nw = lbl_8053B248.codeset.oem_char_width(sName);
+                    n = (nw == 1) ? (VFipf_toupper(*sName)) : ((u16)VFiPF_GET_LE_U16((const u8*)sName));
+                }
+
+                if (*sName == '\0' || *sPattern == '\0') {
+                    *p_is_end = 1;
+                }
+            }
+
+            default: {
+                if (n != p) {
+                    return 1;
+                }
+                break;
+            }
+        }
+
+        sName += nw;
+    }
+
+    return *sName != '\0';
+}
+
+s32 VFiPFPATH_cmpNameUni(const u16* p_name, PF_STR* sPattern) {
+    return VFiPFPATH_MatchFileNameWithPattern((const s8*)p_name, sPattern, 1) == 0;
+}
+
+s32 VFiPFPATH_cmpName(const s8* sShort, PF_STR* p_pattern, u32 is_short_search) {
+    u32 is_end = 0;
+    char buf[13];
+    char* cur = buf;
+    const s8* pattern = VFiPFSTR_GetStrPos(p_pattern, 3);
+
+    VFipf_strcpy((s8*)buf, sShort);
+    if ((lbl_8053B248.setting & 2) == 2 && VFiPFSTR_GetCodeMode(p_pattern) == 2) {
+        if (VFipf_strcmp((u8*)buf, (u8*)lbl_8059FE68) != 0 && VFipf_strcmp((u8*)buf, (u8*)lbl_8059FE6C) != 0
+            && VFiPFPATH_CheckExtShortName(p_pattern, 3, 1) == 0 && is_short_search == 0) {
+            return 1;
+        }
+    }
+    if (VFipf_strcmp((u8*)pattern, (u8*)lbl_8059FE70) == 0) {
+        while (*cur != 0 && *cur != '.') {
+            cur++;
+        }
+        if (*cur == 0) {
+            cur[0] = '.';
+            cur[1] = 0;
+        }
+    } else if (*pattern == 0) {
+        return 1;
+    } else if (buf[0] == 0) {
+        return 1;
+    }
+    return VFiPFPATH_cmpNameImpl((const s8*)buf, pattern, &is_end);
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFPATH_cmpTailSFN(const s8* sfn_name, const s8* pattern) {
+    return VFipf_strcmp((u8*)sfn_name, (u8*)pattern) != 0;
+}
+
+void VFiPFPATH_InitTokenOfPath(PF_STR* p_str, s8* path, u32 code_mode) {
+    p_str->p_head = path;
+    p_str->p_tail = path;
+    p_str->code_mode = code_mode;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+s32 VFiPFPATH_GetNextTokenOfPath(struct PF_STR* p_str, u32 wildcard) {
+    u32 extsfn_len;
+    u32 code_mode;
+
+    p_str->p_head = p_str->p_tail;
+    extsfn_len = 0;
+
+    if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE64, 1, 0, 1) == 0) {
+        p_str->p_tail = 0;
+        p_str->p_head = 0;
+        return 0;
+    }
+
+    if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, 1, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, 1, 0, 1) == 0) {
+        VFiPFSTR_MoveStrPos(p_str, 1);
+    }
+
+    if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, 1, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, 1, 0, 1) == 0) {
+        return 2;
+    }
+
+    code_mode = VFiPFSTR_GetCodeMode(p_str);
+    p_str->p_tail = p_str->p_head;
+
+    if ((lbl_8053B248.setting & 2) == 2) {
+        extsfn_len = VFiPFPATH_CheckExtShortName(p_str, 2, wildcard);
+        if (extsfn_len != 0) {
+            if (code_mode == 1) {
+                p_str->p_tail += extsfn_len;
+            } else {
+                p_str->p_tail += extsfn_len * 2;
+            }
+        }
+    }
+
+    if (extsfn_len == 0) {
+        while (VFiPFSTR_StrNCmp(p_str, lbl_8059FE64, 2, 0, 1) != 0) {
+            if (code_mode == 1 && lbl_8053B248.codeset.is_oem_mb_char(*p_str->p_tail, 1) != 0) {
+                p_str->p_tail++;
+                if (lbl_8053B248.codeset.is_oem_mb_char(*p_str->p_tail, 2) == 0 || *p_str->p_tail == '\0') {
+                    return 2;
+                }
+            } else {
+                if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, 2, 0, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, 2, 0, 1) == 0) {
+                    break;
+                }
+
+                if ((lbl_8053B248.config & 0x10000) == 0) {
+                    if (code_mode == 1 && (u8)*p_str->p_tail < 0x80 && ((u8)*p_str->p_tail < 0x20 || (VFipf_valid_fn_char[(u8)*p_str->p_tail - 0x20] & 1) == 0)) {
+                        goto check_wildcard;
+                    } else if (code_mode == 2) {
+                        u16 bVar1 = (u64)(((u8)p_str->p_tail[0] << 8) + (u8)p_str->p_tail[1]);
+                        u32 bVar3 = 1;
+
+                        if (bVar1 < 0x80) {
+                            s32 bVar2 = 0;
+
+                            if ((u8)bVar1 >= 0x20 && ((u8)bVar1 & 0xFF00) == 0) {
+                                if ((VFipf_valid_fn_char[(u8)((u8)bVar1 - 0x20)] & 1) != 0) {
+                                    bVar2 = 1;
+                                }
+                            }
+                            if (bVar2 == 0) {
+                                bVar3 = 0;
+                            }
+                        }
+
+                        if (bVar3 == 0) {
+                        check_wildcard:
+                            if (wildcard == 0 || (VFiPFSTR_StrNCmp(p_str, lbl_8059FE7C, 2, 0, 1) != 0 && VFiPFSTR_StrNCmp(p_str, lbl_8059FE80, 2, 0, 1) != 0)) {
+                                return 2;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (code_mode == 1) {
+                p_str->p_tail += 1;
+            } else {
+                p_str->p_tail += 2;
+            }
+        }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- pf_path
+
+// TODO: clean up, give variables real names
+s32 VFiPFPATH_SplitPath(PF_STR* p_path, PF_STR* p_dir_path, PF_STR* p_filename) {
+    return fn_803BD16C(p_path, p_dir_path, p_filename, 0);
+}
+
+// TODO: clean up, give variables real names
+s32 fn_803BE3D0(PF_STR* p_path, PF_STR* p_dir_path, PF_STR* p_filename) {
+    return fn_803BD16C(p_path, p_dir_path, p_filename, 1);
+}
+
+// TODO: clean up, give variables real names
+PF_VOLUME* VFiPFPATH_GetVolumeFromPath(PF_STR* p_path) {
+    s8 drv_char;
+
+    if (VFiPFSTR_StrLen(p_path) == 0) {
+        return NULL;
+    }
+    if (VFiPFSTR_StrNumChar(p_path, 1) >= 2 && VFiPFSTR_StrNCmp(p_path, lbl_8059FE60, 1, 1, 1) == 0) {
+        VFiPFSTR_ToUpperNStr(p_path, 1, &drv_char);
+        return VFiPFVOL_GetVolumeFromDrvChar(drv_char);
+    }
+    return VFiPFVOL_GetCurrentVolume();
+}
+
+u32 VFiPFPATH_MatchFileNameWithPattern(const s8* file_name, PF_STR* p_pattern, u32 is_long_name) {
+    PF_FILE_NAME_ITER name_iter;
+    PF_STR pat;
+    s8 signature[2];
+    u32 is_match = 1;
+    u16 c_name;
+    u16 c_pat;
+
+    signature[0] = lbl_805A49D8;
+    signature[1] = lbl_805A49D9;
+    name_iter.buf = file_name;
+    name_iter.dot_inserted = 0;
+    name_iter.is_long_name = is_long_name;
+    name_iter.index = 0;
+    pat = *p_pattern;
+
+    if (VFiPFSTR_GetCodeMode(p_pattern) == 1) {
+        if (is_long_name == 0 && (lbl_8053B248.setting & 2) == 2 &&
+            vfipfpath_check_ext_sfn_sig_inl(&pat) == 1 &&
+            VFipf_strncmp((u8*)file_name, (u8*)signature, 2) == 0) {
+            name_iter.index += 2;
+            pat.p_head += 2;
+        }
+    } else {
+        if ((lbl_8053B248.setting & 2) == 2 && is_long_name == 0 &&
+            VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE68, 1, 0, 1) != 0 &&
+            VFiPFSTR_StrNCmp(p_pattern, lbl_8059FE6C, 1, 0, 2) != 0 &&
+            VFiPFPATH_CheckExtShortName(p_pattern, 1, 0) == 0) {
+            is_match = 0;
+        }
+    }
+
+    if (is_match == 1) {
+        c_name = VFiPFPATH_GetNextCharOfFileName(&name_iter);
+        c_pat = VFiPFPATH_GetNextCharOfPattern(&pat, is_long_name);
+        is_match = VFiPFPATH_DoMatchFileNameWithPattern(c_name, &name_iter, c_pat, &pat, is_long_name);
+    }
+
+    return is_match;
+}
+
+s32 VFiPFPATH_putShortName(u8* pDirEntry, const s8* short_name, u8 attr) {
+    s32 i = 0;
+
+    while (i < 8 && *short_name != 0 && *short_name != '.') {
+        *pDirEntry++ = *short_name++;
+        i++;
+    }
+    if (i == 0) {
+        i = 0;
+        while (i < 2 && *short_name != 0) {
+            *pDirEntry++ = *short_name++;
+            i++;
+        }
+    }
+    if (i > 8) {
+        return 10;
+    }
+    if ((attr & 8) == 0) {
+        while (i < 8) {
+            *pDirEntry++ = ' ';
+            i++;
+        }
+    }
+    if (*short_name != 0) {
+        if ((attr & 8) == 0) {
+            short_name++;
+        }
+        while (*short_name != 0) {
+            *pDirEntry++ = *short_name++;
+            i++;
+        }
+    }
+    while (i < 11) {
+        *pDirEntry++ = ' ';
+        i++;
+    }
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+s32 VFiPFPATH_getShortName(s8* short_name, const u8* pDirEntry, u8 attr) {
+    s32 i;
+    s32 nLen;
+
+    i = 0;
+    nLen = -1;
+    for (i = 0; i < 8; i++) {
+        short_name[i] = pDirEntry[i];
+        if ((s32)short_name[i] != ' ') {
+            nLen = i;
+        }
+    }
+
+    short_name += (nLen += 1);
+    if (nLen == 0) {
+        return 10;
+    }
+
+    nLen = 7;
+    for (i = 8; i < 11; i++) {
+        if (pDirEntry[i] != ' ') {
+            nLen = i;
+        }
+    }
+
+    if (nLen > 7) {
+        if ((attr & 8) == 0) {
+            *short_name++ = '.';
+        }
+        for (i = 8; i <= nLen; i++) {
+            *short_name++ = pDirEntry[i];
+        }
+    }
+    *short_name = '\0';
+    return 0;
+}
+
+void VFiPFPATH_getLongNameformShortName(s8* short_name, s8* long_name, u8 flag) {
+    s32 i;
+    s32 end;
+    for (i = 0; i < 8; i++) {
+        if (!short_name[i] || short_name[i] == '.') break;
+        if ((flag & 8) && short_name[i] >= 'A' && short_name[i] <= 'Z')
+            long_name[i] = short_name[i] + 32;
+        else long_name[i] = short_name[i];
+    }
+    if (short_name[i] == '.') long_name[i++] = '.';
+    end = i + 3;
+    for (; i < end; i++) {
+        if (!short_name[i]) break;
+        if ((flag & 16) && short_name[i] >= 'A' && short_name[i] <= 'Z')
+            long_name[i] = short_name[i] + 32;
+        else long_name[i] = short_name[i];
+    }
+    long_name[i] = 0;
+}
+
+u32 VFiPFPATH_GetLengthFromShortname(const s8* sSrc) {
+    s32 i;
+    u32 length;
+
+    i = 0;
+    length = 0;
+    while (sSrc[i] != 0) {
+        if (i == 8 && (sSrc[i] != ' ' || sSrc[i + 1] != ' ' || sSrc[i + 2] != ' ')) {
+            length++;
+        }
+        if (sSrc[i] != ' ') {
+            length++;
+        }
+        i++;
+    }
+    return length;
+}
+
+u32 VFiPFPATH_GetLengthFromUnicode(const u16* str) {
+    s32 index = 0;
+    s32 length = 0;
+    s16 oem_width;
+    s16 uni_width;
+    s8 buf[2];
+    while (str[index] != 0) {
+        s32 width = lbl_8053B248.codeset.unicode2oem(str + index, buf);
+        VFiPFCODE_Divide_Width(width, &oem_width, &uni_width);
+        length += oem_width;
+        index += uni_width >> 1;
+    }
+    return length;
+}
+
+s32 VFiPFPATH_transformFromUnicodeToNormal(s8* dst, const u16* src) {
+    const u16* cur;
+    s32 index;
+    s16 oem_width;
+    s16 uni_width;
+    u16 dot[2];
+    u16 space[2];
+
+    if ((lbl_8053B248.setting & 2) == 2) {
+        dot[0] = '.';
+        dot[1] = 0;
+        space[0] = ' ';
+        space[1] = 0;
+        cur = src;
+        while (*cur != 0) {
+            if (VFipf_w_strncmp((u16*)src, dot, 1) == 0) {
+                *dst = '.';
+            } else if (VFipf_w_strncmp((u16*)src, space, 1) == 0) {
+                *dst = ' ';
+            } else {
+                *dst = '_';
+            }
+            dst++;
+            src++;
+            cur++;
+        }
+    } else {
+        index = 0;
+        while (src[index] != 0) {
+            s32 width = lbl_8053B248.codeset.unicode2oem(src + index, dst);
+            VFiPFCODE_Divide_Width(width, &oem_width, &uni_width);
+            dst += oem_width;
+            index += uni_width >> 1;
+        }
+    }
+    *dst = 0;
+    return 0;
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFPATH_transformInUnicode(u16* sDestStr, const s8* sSrcStr) {
+    s16 oem_width;
+    s16 uni_width;
+    s32 offset;
+    s32 num_char;
+
+    num_char = 0;
+    offset = 0;
+    while (sSrcStr[offset] != 0) {
+        s32 width = lbl_8053B248.codeset.oem2unicode(sSrcStr + offset, sDestStr);
+        VFiPFCODE_Divide_Width(width, &oem_width, &uni_width);
+        num_char++;
+        sDestStr += uni_width >> 1;
+        offset += oem_width;
+    }
+    *sDestStr = 0;
+    return num_char;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+u32 VFiPFPATH_parseShortName(s8* pDest, struct PF_STR* p_pattern) {
+    s32 width;
+    const s8* p_cur_src;
+    u32 is_create_long;
+    u32 is_create_tail;
+    u16* p_name_cnt;
+    u16 num_base;
+    u16 num_ext;
+    u16 last_width;
+    u16 prev_last_width;
+    u16 src_dot;
+    u16 prev_src_dot;
+    u16 src_pos;
+    u16 dst_pos;
+    u16 ext_pos;
+    u16 move_cnt;
+    s16 i;
+    u16 wchar;
+    u16 t_wchar;
+
+    is_create_long = 0;
+    is_create_tail = 0;
+    p_cur_src = VFiPFSTR_GetStrPos(p_pattern, 3);
+
+    if ((lbl_8053B248.setting & 2) == 0) {
+        while (*p_cur_src == ' ' || *p_cur_src == '.') {
+            is_create_tail = 1;
+            p_cur_src++;
+        }
+
+        src_dot = 0;
+        prev_src_dot = 0;
+        src_pos = 0;
+        while (p_cur_src[src_pos] != '\0') {
+            if (p_cur_src[src_pos] == '.') {
+                if (src_dot != 0) {
+                    prev_src_dot = src_dot;
+                }
+                src_dot = src_pos;
+            }
+            src_pos++;
+        }
+
+        if (src_dot != 0 && p_cur_src[src_dot + 1] == '\0') {
+            if (prev_src_dot != 0) {
+                src_dot = prev_src_dot;
+            }
+            is_create_tail = 1;
+        }
+
+        dst_pos = 0;
+        src_pos = 0;
+        num_base = 0;
+        num_ext = 0;
+        p_name_cnt = &num_base;
+        last_width = 1;
+        prev_last_width = 1;
+
+        while (num_ext < 3 && p_cur_src[src_pos] != '\0') {
+            if (num_base != 8 && (src_dot == 0 || src_pos != src_dot) || p_name_cnt == &num_ext) {
+                if ((p_cur_src[src_pos] != ' ') && (p_cur_src[src_pos] != '.')) {
+                    width = lbl_8053B248.codeset.oem_char_width(p_cur_src + src_pos);
+
+                    if (width != 1) {
+                        if (src_pos < src_dot || src_dot == 0) {
+                            if ((num_base + width) > 8) {
+                                is_create_tail = 1;
+                                goto jump;  // remove me!
+                            }
+                        }
+
+                        if (src_dot != 0 && src_pos > src_dot) {
+                            if ((num_ext + width) > 3) {
+                                is_create_tail = 1;
+                                break;
+                            }
+                        }
+
+                        if (p_name_cnt == &num_base) {
+                            prev_last_width = last_width;
+                            last_width = width;
+                        }
+
+                        while (width != 0) {
+                            wchar = ((((u8)p_cur_src[src_pos]) << 8)) + ((u8)p_cur_src[src_pos + 1]);
+                            if (VFiPFPATH_OEM_ConvertFWchar_inl(p_cur_src + src_pos, &t_wchar)) {
+                                wchar = t_wchar;
+                                is_create_long = 1;
+                            }
+
+                            pDest[dst_pos] = (s8)(wchar >> 8);
+                            pDest[dst_pos + 1] = (s8)wchar;
+                            dst_pos += 2;
+                            width -= 2;
+                            src_pos += 2;
+                            *p_name_cnt += 2;
+                        }
+                        src_pos -= (u8)1;
+                    } else {
+                        if (p_name_cnt == &num_base) {
+                            prev_last_width = last_width;
+                            last_width = 1;
+                        }
+
+                        if ((lbl_8053B248.config & 0x10000) || (u8)p_cur_src[src_pos] >= 0x80 || ((u8)p_cur_src[src_pos] >= 0x20 && (VFipf_valid_fn_char[(u8)p_cur_src[src_pos] - 0x20] & 2))) {
+                            pDest[dst_pos] = VFipf_toupper(p_cur_src[src_pos]);
+                            dst_pos++;
+                            (*p_name_cnt)++;
+
+                            if (p_cur_src[src_pos] >= 'a' && p_cur_src[src_pos] <= 'z') {
+                                is_create_long = 1;
+                            }
+                        } else {
+                            is_create_tail = 1;
+
+                            pDest[dst_pos] = '_';
+                            dst_pos++;
+                            (*p_name_cnt)++;
+                        }
+                    }
+                } else {
+                    is_create_tail = 1;
+                }
+            } else {
+                p_name_cnt = &num_ext;
+                if (p_cur_src[src_pos] != '\0') {
+                    if (p_cur_src[src_pos] != '.') {
+                        is_create_tail = 1;
+                    }
+                }
+                if ((src_dot)) {
+                    pDest[dst_pos++] = '.';
+                    src_pos = src_dot;
+                } else {
+                    break;
+                }
+            }
+        jump:
+            src_pos++;
+        }
+
+        if ((num_ext == 3) && (p_cur_src[src_pos] != '\0')) {
+            is_create_tail = 1;
+        }
+        pDest[dst_pos] = '\0';
+
+        if (is_create_tail != 0) {
+            dst_pos = num_base;
+            if (num_base == 8) {
+                if (last_width != 1) {
+                    dst_pos = 8 - last_width;
+                } else {
+                    dst_pos = 8 - ((prev_last_width == 1) ? 2 : (prev_last_width + 1));
+                }
+            } else if (num_base == 7) {
+                dst_pos = dst_pos - prev_last_width;
+            }
+
+            ext_pos = dst_pos + 2;
+            if (ext_pos < num_base) {
+                move_cnt = num_base - ext_pos;
+                for (i = -1; i < ((num_ext + 1)); i++) {
+                    pDest[num_base + i] = pDest[(num_base + move_cnt) + i];
+                }
+            } else if (ext_pos > num_base) {
+                move_cnt = ext_pos - num_base;
+                for (i = num_ext + 1; i >= 0; i--) {
+                    pDest[(num_base + move_cnt) + i] = pDest[num_base + i];
+                }
+            }
+
+            if (num_base != 0) {
+                if ((lbl_8053B248.setting & 2) != 2) {
+                    pDest[dst_pos++] = '~';
+                    pDest[dst_pos++] = '1';
+                } else {
+                    pDest[(dst_pos++)] = '_';
+                    pDest[(dst_pos++)] = '_';
+                }
+            }
+            is_create_long = 1;
+        }
+
+        if ((u32)VFiPFSTR_GetCodeMode(p_pattern) == 2) {
+            is_create_long = 1;
+        }
+    } else {
+        while ((*p_cur_src) != '\0' && !is_create_tail) {
+            if (*p_cur_src != '.' && *p_cur_src != ' ') {
+                is_create_tail = 1;
+            }
+            p_cur_src++;
+        }
+
+        if (is_create_tail != 0) {
+            pDest[0] = 1;
+            pDest[1] = 2;
+            pDest[2] = '0';
+            pDest[3] = '0';
+            pDest[4] = '0';
+            pDest[5] = '0';
+            pDest[6] = '0';
+            pDest[7] = '0';
+            pDest[8] = '\0';
+        } else {
+            pDest[0] = '\0';
+        }
+        is_create_long = 1;
+    }
+
+    return is_create_long;
+}
+
+s32 VFiPFPATH_parseShortNameNumeric(s8 *buf, u32 num)
+{
+    int i, j;
+    u32 n, ext, end, pos;
+
+    if (num == 0)
+        return 0;
+
+    i = 1;
+    while (buf[i] != 0x7E)
+        i++;
+
+    j = i + 1;
+    while (buf[j] != '.' && buf[j] != 0)
+        j++;
+
+    ext = j + 1;
+    if (buf[j] == '.' && buf[ext] != 0) {
+        end = ext + 1;
+        while (buf[end] != 0)
+            end++;
+    } else {
+        end = ext;
+    }
+
+    return update_suffix(buf, num, i, j, ext, end, &n, &pos);
+}
+
+// HYPOTHESIS: VFiPFPATH_SetSearchPattern (named by the map).
+void fn_803BF90C(u8* short_pattern, u8* long_pattern_bytes, PF_STR* p_pattern) {
+    u16* long_pattern = (u16*)long_pattern_bytes;
+    u16 star[2];
+
+    if (VFiPFSTR_GetCodeMode(p_pattern) == 1) {
+        if (VFipf_strcmp((u8*)p_pattern->p_head, (u8*)lbl_8059FE84) == 0) {
+            VFipf_strcpy((s8*)short_pattern, lbl_8059FE7C);
+        } else {
+            VFipf_strcpy((s8*)short_pattern, (const s8*)p_pattern->p_head);
+        }
+    } else {
+        if (VFiPFSTR_StrCmp(p_pattern, lbl_8059FE84) == 0) {
+            star[0] = '*';
+            star[1] = 0;
+            VFipf_w_strcpy(long_pattern, star);
+        } else {
+            VFipf_w_strcpy(long_pattern, (const u16*)p_pattern->p_head);
+        }
+        if ((lbl_8053B248.setting & 2) == 2) {
+            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 1;
+            VFiPFPATH_transformFromUnicodeToNormal((s8*)short_pattern, long_pattern);
+            lbl_8053B248.setting = (lbl_8053B248.setting & ~3) | 2;
+        } else {
+            VFiPFPATH_transformFromUnicodeToNormal((s8*)short_pattern, long_pattern);
+        }
+    }
+}
+
+u32 VFiPFPATH_CheckExtShortNameSignature(PF_STR* p_str) {
+    s32 result = 0;
+    s8 signature[2];
+    signature[0] = lbl_8059FE88;
+    signature[1] = lbl_8059FE89;
+    if (p_str == NULL) {
+        return 10;
+    }
+    if (VFiPFSTR_StrNCmp(p_str, signature, 1, 0, 2) == 0) {
+        result = 1;
+    }
+    return result;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+u32 VFiPFPATH_CheckExtShortName(struct PF_STR* p_str, u32 target, u32 wildcard) {
+    u32 result;
+    s16 i;
+    s16 num;
+    u32 is_wildcard;
+    s8 sig[2];
+    s8* p_c;
+    u16* p_wc;
+
+    sig[0] = lbl_805A49DC;
+    sig[1] = lbl_805A49DD;
+    result = 0;
+    is_wildcard = 0;
+
+    if (p_str == NULL) {
+        return 10;
+    }
+
+    if (VFiPFSTR_StrNCmp(p_str, sig, target, 0, 2) == 0 || (VFiPFSTR_StrNCmp(p_str, lbl_8059FE80, target, 0, 1) == 0 && (VFiPFSTR_StrNCmp(p_str, lbl_8059FE80, target, 1, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE7C, target, 0, 1) == 0)) || VFiPFSTR_StrNCmp(p_str, lbl_8059FE7C, target, 0, 1) == 0) {
+        i = 2;
+        goto jump;
+        while (1) {
+            if ((u32)VFiPFSTR_GetCodeMode(p_str) == 1) {
+                p_c = (s8*)VFiPFSTR_GetStrPos(p_str, target);
+                num = p_c[i] - '0';
+            } else {
+                p_wc = (u16*)VFiPFSTR_GetStrPos(p_str, target);
+                num = p_wc[i] - '0';
+            }
+
+            if (num < 0 || num > 9) {
+                if (wildcard == 0) {
+                    break;
+                }
+
+                if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE7C, target, i, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE80, target, i, 1) == 0) {
+                    if (wildcard == 1 && VFiPFSTR_StrNCmp(p_str, lbl_8059FE7C, target, i, 1) == 0) {
+                        is_wildcard = 1;
+                    }
+                } else {
+                    break;
+                }
+            }
+
+            i++;
+        jump:;
+            if (i < 8) {
+                if ((VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, target, i, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, target, i, 1) == 0) == 0 && (VFiPFSTR_StrNCmp(p_str, lbl_8059FE8C, target, i, 1) != 0 && VFiPFSTR_StrNCmp(p_str, lbl_8059FE64, target, i, 1) != 0)) {
+                    continue;
+                }
+            }
+            break;
+        }
+
+        if (i == 8 || is_wildcard == 1) {
+            if (((VFiPFSTR_StrNCmp(p_str, lbl_8059FE8C, target, i, 1) == 0) || (VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, target, i, 1) == 0 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, target, i, 1) == 0) == 0) || (VFiPFSTR_StrNCmp(p_str, lbl_8059FE64, target, i, 1) == 0)) {
+                result = i;
+            }
+        }
+    }
+    return result;
+}
+
+u32 VFiPFPATH_GetExtShortNameIndex(PF_STR* p_str, u32* p_index) {
+    s8 signature[2];
+    s32 wide_off;
+    u32 result;
+    s16 pos;
+    s32 value;
+    s32 found;
+
+    signature[0] = lbl_805A49E0;
+    signature[1] = lbl_805A49E1;
+    result = 0;
+    if (p_str == NULL || p_index == NULL) {
+        return 10;
+    }
+    if (VFiPFSTR_StrNCmp(p_str, signature, 1, 0, 2) == 0) {
+        value = 0;
+        pos = 2;
+        wide_off = 4;
+        while (pos < 8 || VFiPFSTR_StrNCmp(p_str, lbl_8059FE64, 1, pos, 1) != 0) {
+            s16 digit;
+            if (VFiPFSTR_GetCodeMode(p_str) == 1) {
+                digit = (s8)(VFiPFSTR_GetStrPos(p_str, 1)[pos]) - '0';
+            } else {
+                digit = *(const u16*)(VFiPFSTR_GetStrPos(p_str, 1) + wide_off) - '0';
+            }
+            if (digit < 0 || digit > 9) {
+                break;
+            }
+            value *= 10;
+            value += digit;
+            wide_off += 2;
+            pos++;
+        }
+        if (pos == 8) {
+            found = 0;
+            if (VFiPFSTR_StrNCmp(p_str, lbl_8059FE74, 1, pos, 1) == 0
+                || VFiPFSTR_StrNCmp(p_str, lbl_8059FE78, 1, pos, 1) == 0) {
+                found = 1;
+            }
+            if (found == 0 || VFiPFSTR_StrNCmp(p_str, (const s8*)0, 1, pos, 1) == 0) {
+                *p_index = value;
+                result = 1;
+            }
+        }
+    }
+    return result;
+}
+
+// TODO: clean up - body adapted from the ogws pf_path.c donor; give variables real names
+s32 VFiPFPATH_AdjustExtShortName(s8* pName, u32 position) {
+    u32 num;
+    u32 i;
+    u32 div1;
+    u32 div2;
+
+    s8** pName_copy;
+
+    if (pName == 0) {
+        return 10;
+    }
+
+    pName += 7;
+    i = 7;
+    div1 = 10;
+    div2 = 1;
+
+    while ((i > 1) && (position != 0)) {
+        num = position / div1;
+        num = position - (num * div1);
+        pName_copy = &pName;
+
+        if (num != 0) {
+            position = position - num;
+            num = num / div2;
+            // TODO: Fakematch
+            *(*pName_copy) = (s8)((*pName) + ((s8)num));
+        }
+
+        div1 *= 10;
+        i -= 1;
+        pName -= 1;
+        div2 *= 10;
+    }
+
+    return 0;
+}
+
+// ---------------------------------------------------------------- pf_sector
+
+// TODO: clean up, give variables real names
+s32 VFiPFSEC_ReadFAT(PF_VOLUME* p_vol, u8* p_buf, u32 sector, u16 offset, u16 size) {
+    PF_CACHE_PAGE* p_page;
+    s32 err;
+
+    if (p_vol == NULL) return 10;
+    if (p_buf == NULL) return 10;
+    if ((p_vol->flags & 1) == 0 || VFiPFDRV_IsInserted(p_vol) == 0) {
+        return 9;
+    }
+    err = VFiPFCACHE_ReadFATPage(p_vol, sector, &p_page);
+    if (err != 0) return err;
+    VFipf_memcpy(p_buf, p_page->p_buf + offset, size);
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_sector.c donor; give variables real names
+s32 VFiPFSEC_ReadData(struct PF_VOLUME* p_vol, u8* p_buf, u32 sector, u16 offset, u32 size, u32* p_success_size, u32 set_sig) {
+    struct PF_CACHE_PAGE* p_page;
+    u32 num_success;
+    u32 num_sector;
+    u32 adjust_sector;
+    u32 rest_sector;
+    s32 err;
+
+    u32 cache_remaining_sectors;  // Extra variable. Not in DWARF.
+
+    *p_success_size = 0;
+    if (!p_vol) {
+        return 10;
+    }
+    if (!p_buf) {
+        return 10;
+    }
+    if (((p_vol->flags & 1) == 0) || !VFiPFDRV_IsInserted(p_vol)) {
+        return 9;
+    }
+    if (offset != 0 || size < p_vol->bpb.bytes_per_sector) {
+        err = VFiPFCACHE_ReadDataPage(p_vol, sector, &p_page, set_sig);
+        if (err) {
+            return err;
+        }
+        VFipf_memcpy(p_buf, &p_page->p_buf[offset], size);
+        *p_success_size = size;
+    } else if (offset == 0 && (size & (p_vol->bpb.bytes_per_sector - 1)) == 0) {
+        err = VFiPFCACHE_ReadDataNumSector(p_vol, p_buf, sector, size >> p_vol->bpb.log2_bytes_per_sector, &num_success);
+        if (err) {
+            return err;
+        }
+        *p_success_size += num_success << p_vol->bpb.log2_bytes_per_sector;
+        if (num_success != (size >> p_vol->bpb.log2_bytes_per_sector)) {
+            return 17;
+        }
+    } else {
+        if (offset == 0) {
+            p_page = VFiPFCACHE_SearchDataCache(p_vol, sector);
+            if (p_page) {
+                cache_remaining_sectors = p_page->sector + p_page->size - sector;
+                num_sector = size >> p_vol->bpb.log2_bytes_per_sector;
+                if (cache_remaining_sectors <= num_sector) {
+                    VFipf_memcpy(p_buf, p_page->p_buf, cache_remaining_sectors << p_vol->bpb.log2_bytes_per_sector);
+                    *p_success_size += cache_remaining_sectors << p_vol->bpb.log2_bytes_per_sector;
+                    sector += cache_remaining_sectors;
+                    size -= cache_remaining_sectors << p_vol->bpb.log2_bytes_per_sector;
+                } else {
+                    if (cache_remaining_sectors > num_sector) {
+                        VFipf_memcpy(p_buf, p_page->p_buf, size);
+                        *p_success_size += size;
+                        size = 0;
+                    }
+                }
+            }
+            if (size != 0) {
+                num_sector = size >> p_vol->bpb.log2_bytes_per_sector;
+                rest_sector = (sector + num_sector) % p_vol->cache.data_buff_size;
+                if (num_sector > rest_sector) {
+                    adjust_sector = num_sector - rest_sector;
+                    err = VFiPFCACHE_ReadDataNumSector(p_vol, p_buf + *p_success_size, sector, adjust_sector, &num_success);
+                    if (err) {
+                        return err;
+                    }
+                    *p_success_size += num_success << p_vol->bpb.log2_bytes_per_sector;
+                    if (num_success != adjust_sector) {
+                        return 17;
+                    }
+                    sector += adjust_sector;
+                    num_sector -= adjust_sector;
+                }
+                if (num_sector != 0) {
+                    err = VFiPFCACHE_ReadDataPage(p_vol, sector, &p_page, set_sig);
+                    if (err) {
+                        return err;
+                    }
+                    VFipf_memcpy(p_buf + *p_success_size, p_page->p_buf, num_sector << p_vol->bpb.log2_bytes_per_sector);
+                    *p_success_size += num_sector << p_vol->bpb.log2_bytes_per_sector;
+                }
+            }
+            goto end;
+        }
+        return 10;
+    }
+end:
+    return 0;
+}
+
+s32 VFiPFSEC_WriteFAT(PF_VOLUME* p_vol, const u8* p_buf, u32 sector, u16 offset, u16 size) {
+    PF_CACHE_PAGE* p_page;
+    s32 err;
+
+    if (p_vol == NULL) return 10;
+    if (p_buf == NULL) return 10;
+    if ((p_vol->flags & 1) == 0 || VFiPFDRV_IsInserted(p_vol) == 0 || VFiPFDRV_IsWProtected(p_vol) != 0) {
+        return 9;
+    }
+    err = VFiPFCACHE_ReadFATPage(p_vol, sector, &p_page);
+    if (err != 0) return err;
+    VFipf_memcpy(p_page->p_buf + offset, p_buf, size);
+    err = VFiPFCACHE_WriteFATPage(p_vol, p_page);
+    if (err != 0) return err;
+    return 0;
+}
+
+s32 VFiPFSEC_WriteData(struct PF_VOLUME* p_vol, const u8* p_buf, u32 sector, u16 offset, u32 size, u32* p_success_size, u32 set_sig) {
+    s32 err;
+    struct PF_CACHE_PAGE* p_page;
+    u32 num_success;
+    u32 num_sector;
+    u32 adjust_sector;
+    u32 rest_sector;
+
+    *p_success_size = 0;
+
+    if (!p_vol) {
+        return 10;
+    }
+    if (!p_buf) {
+        return 10;
+    }
+    if (((p_vol->flags & 1) == 0) || !VFiPFDRV_IsInserted(p_vol) || VFiPFDRV_IsWProtected(p_vol)) {
+        return 9;
+    }
+    if (offset != 0 || size < p_vol->bpb.bytes_per_sector) {
+        err = VFiPFCACHE_ReadDataPageAndFlushIfNeeded(p_vol, sector, &p_page, set_sig);
+        switch (err) { case 0: break; default: return err; }
+
+        VFipf_memcpy(&p_page->p_buf[offset], (void*)p_buf, size);
+
+        err = VFiPFCACHE_WriteDataPage(p_vol, p_page, set_sig);
+        switch (err) { case 0: break; default: return err; }
+        *p_success_size = size;
+    } else {
+        if ((offset == 0) && ((size & (p_vol->bpb.bytes_per_sector - 1)) == 0)) {
+            err = VFiPFCACHE_WriteDataNumSectorAndFreeIfNeeded(p_vol, p_buf, sector, size >> p_vol->bpb.log2_bytes_per_sector, &num_success);
+            switch (err) { case 0: break; default: return err; }
+
+            *p_success_size = num_success << p_vol->bpb.log2_bytes_per_sector;
+            if (num_success != (size >> p_vol->bpb.log2_bytes_per_sector)) {
+                return 17;
+            }
+        } else {
+            if (offset == 0) {
+                u32 num_sector = size >> p_vol->bpb.log2_bytes_per_sector;
+                u32 rest_sector = (sector + num_sector) % p_vol->cache.data_buff_size;
+
+                if (num_sector > rest_sector) {
+                    u32 adjust_sector = num_sector - rest_sector;
+                    err = VFiPFCACHE_WriteDataNumSectorAndFreeIfNeeded(p_vol, p_buf, sector, adjust_sector, &num_success);
+                    switch (err) { case 0: break; default: return err; }
+
+                    *p_success_size = num_success << p_vol->bpb.log2_bytes_per_sector;
+
+                    if (num_success != adjust_sector) {
+                        return 17;
+                    }
+
+                    sector += adjust_sector;
+                    num_sector -= adjust_sector;
+                }
+
+                if (num_sector != 0) {
+                    err = VFiPFCACHE_ReadDataPageAndFlushIfNeeded(p_vol, sector, &p_page, set_sig);
+                    switch (err) { case 0: break; default: return err; }
+
+                    VFipf_memcpy(p_page->p_buf, (void*)(p_buf + *p_success_size), num_sector << p_vol->bpb.log2_bytes_per_sector);
+
+                    err = VFiPFCACHE_WriteDataPage(p_vol, p_page, set_sig);
+                    switch (err) { case 0: break; default: return err; }
+
+                    *p_success_size += num_sector << p_vol->bpb.log2_bytes_per_sector;
+                }
+                goto end;
+            }
+            return 10;
+        }
+    }
+end:
+    return 0;
+}
+
+s32 VFiPFVOL_DoMountVolume(PF_VOLUME* p_vol) {
+    s32 err;
+    err = VFiPFDRV_mount(p_vol);
+    if (err) return err;
+    if (!p_vol->bpb.bytes_per_sector || (p_vol->bpb.bytes_per_sector & 511)) return 15;
+    err = VFiPFCACHE_InitCaches(p_vol);
+    if (err) return err;
+    p_vol->flags |= 2;
+    err = pfvol_init_root_dir(p_vol);
+    if (!err && (p_vol->flags & 0x10)) {
+        err = VFiPFDRV_format(p_vol, p_vol->format_param);
+        if (!err && !(p_vol->flags & 0x20)) {
+            err = VFiPFFAT_InitFATRegion(p_vol);
+            if (!err) err = VFiPFENT_MakeRootDir(p_vol);
+        }
+    }
+    if (err) p_vol->flags &= ~2;
+    return err;
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFVOL_p_unmount(PF_VOLUME* p_vol, u32 mode) {
+    s32 result = 0;
+    s32 err;
+
+    if (!(p_vol->flags & 2))
+        return 9;
+
+    VFiPFFILE_FinalizeAllFiles(p_vol);
+    VFiPFDIR_FinalizeAllDirs(p_vol);
+    err = VFiPFCACHE_FlushAllCaches(p_vol);
+
+    if (err != 0)
+        result = err;
+
+    if (err == 0 || (mode & 1)) {
+        VFiPFCACHE_FreeAllCaches(p_vol);
+        err = pfvol_release_driver(p_vol, mode);
+        if (err != 0 && result == 0)
+            result = err;
+    }
+
+    if (result == 0 || (mode & 1))
+        --lbl_8053B248.num_mounted_volumes;
+
+    return result;
+}
+
+s32 fn_803C093C(PF_VOLUME* p_vol, const u8* param) {
+    s32 err;
+    u32 mounted = 0;
+    u32 cache_mode = 0;
+    u16 fsi_flag = 0;
+    u32 num_free;
+
+    if (p_vol == NULL) return 10;
+    if (VFiPFDRV_IsWProtected(p_vol)) return 11;
+    err = VFiPFDRV_format(p_vol, param);
+    if (err != 0) return err;
+    if (p_vol->flags & 2) {
+        cache_mode = p_vol->cache.mode;
+        fsi_flag = p_vol->fsi_flag;
+        mounted = 1;
+        VFiPFCACHE_FreeAllCaches(p_vol);
+        err = VFiPFVOL_p_unmount(p_vol, 0);
+        if (err != 0) return err;
+    }
+    err = pfvol_mount_if_needed(p_vol);
+    if (err != 0) return err;
+    if (mounted == 1) {
+        p_vol->cache.mode = cache_mode;
+        p_vol->fsi_flag = fsi_flag;
+    }
+    if (p_vol->flags & 0x20) {
+        if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
+            p_vol->fsi_flag |= 4;
+            fn_803B80F0(p_vol);
+        } else {
+            p_vol->fsi_flag &= ~4;
+            if (p_vol->bpb.fat_type != FAT_32) p_vol->fsi_flag &= ~3;
+            err = VFiPFFAT_CountFreeClusters(p_vol, &num_free);
+            if (err != 0) return err;
+        }
+        return 0;
+    }
+    err = VFiPFFAT_InitFATRegion(p_vol);
+    if (err != 0) return err;
+    err = VFiPFENT_MakeRootDir(p_vol);
+    if (err != 0) return err;
+    if (p_vol->bpb.fat_type != FAT_32) p_vol->fsi_flag &= ~3;
+    if (p_vol->bpb.fat_type == FAT_32 && (p_vol->fsi_flag & 2)) {
+        err = fn_803B80F0(p_vol);
+        if (err != 0) return err;
+    }
+    return 0;
+}
+
+// HYPOTHESIS: bits outside 0x00030000 are rejected, and setting both of those bits is rejected.
+// The 0x00010000 test is applied to the volume-set config twice.
+s32 VFiPFVOL_InitModule(u32 config, void* param) {
+    PF_VOLUME* p_vol;
+    s32 i;
+
+    if ((config & ~0x00030000u) != 0) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if ((config & 0x00030000u) == 0x00030000u) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if ((config & 0x00010000u) != 0) {
+        lbl_8053B248.config |= 0x00010000u;
+    } else {
+        lbl_8053B248.config &= ~0x00010000u;
+    }
+    lbl_8053B248.current_vol[0].p_vol = &lbl_8053B248.volumes[0];
+    lbl_8053B248.current_vol[0].stat |= 1;
+    lbl_8053B248.num_attached_drives = 0;
+    lbl_8053B248.num_mounted_volumes = 0;
+    if ((config & 0x00010000u) != 0) {
+        lbl_8053B248.config |= 0x00010000u;
+    } else {
+        lbl_8053B248.config &= ~0x00010000u;
+    }
+    lbl_8053B248.param = param;
+    lbl_8053B248.last_error = 0;
+    lbl_8053B248.last_driver_error = 0;
+    lbl_8053B248.setting = 1;
+    lbl_8053B248.codeset.oem2unicode = VFiPFCODE_CP932_OEM2Unicode;
+    lbl_8053B248.codeset.unicode2oem = VFiPFCODE_CP932_Unicode2OEM;
+    lbl_8053B248.codeset.oem_char_width = VFiPFCODE_CP932_OEMCharWidth;
+    lbl_8053B248.codeset.is_oem_mb_char = (u32 (*)(const s8, u32))VFiPFCODE_CP932_isOEMMBchar;
+    lbl_8053B248.codeset.unicode_char_width = VFiPFCODE_CP932_UnicodeCharWidth;
+    lbl_8053B248.codeset.is_unicode_mb_char = VFiPFCODE_CP932_isUnicodeMBchar;
+    p_vol = &lbl_8053B248.volumes[0];
+    i = 0;
+    do {
+        VFipf_memset(p_vol, 0, sizeof(*p_vol));
+        i += 1;
+        p_vol += 1;
+    } while (i < 26);
+    VFiPF_InitLockFile();
+    return 0;
+}
+
+s32 VFiPFVOL_CheckForRead(PF_VOLUME* p_vol) {
+    s32 err;
+    if (p_vol == NULL) return 10;
+    err = pfvol_check_media(p_vol);
+    if (err != 0) return err;
+    return (p_vol->flags & 2) ? 0 : 9;
+}
+
+s32 VFiPFVOL_CheckForWrite(PF_VOLUME* p_vol) {
+    s32 err;
+    if (p_vol == NULL) return 10;
+    err = pfvol_check_media(p_vol);
+    if (err != 0) return err;
+    if (!(p_vol->flags & 2)) return 9;
+    return VFiPFDRV_IsWProtected(p_vol) ? 11 : 0;
+}
+
+s32 fn_803C1054(PF_VOLUME* p_vol, PF_DIR_ENT* p_current_dir) {
+    s32 context_id;
+    u32 i;
+    if (p_vol == NULL) return 10;
+    if (!(p_vol->flags & 2)) return 9;
+    VFiPFSYS_GetCurrentContextID(&context_id);
+    for (i = 1; i < 1; i++) {
+        if ((p_vol->current_dir[i].stat & 1) && context_id == p_vol->current_dir[i].context_id) {
+            p_vol->current_dir[i].directory = *p_current_dir;
+            break;
+        }
+    }
+    if (i == 1 && pfvol_context_active(context_id)) {
+        for (i = 1; i < 1; i++) {
+            if (!(p_vol->current_dir[i].stat & 1)) {
+                p_vol->current_dir[i].stat |= 1;
+                p_vol->current_dir[i].context_id = context_id;
+                p_vol->current_dir[i].directory = *p_current_dir;
+                break;
+            }
+        }
+    }
+    p_vol->current_dir[0].directory = *p_current_dir;
+    return 0;
+}
+
+s32 VFiPFVOL_GetCurrentDir(PF_VOLUME* p_vol, PF_DIR_ENT* p_current_dir) {
+    s32 context_id;
+    u32 i;
+    if (p_vol == NULL) return 10;
+    if (!(p_vol->flags & 2)) return 9;
+    VFiPFSYS_GetCurrentContextID(&context_id);
+    for (i = 1; i < 1; i++) {
+        if ((p_vol->current_dir[i].stat & 1) && context_id == p_vol->current_dir[i].context_id) {
+            *p_current_dir = p_vol->current_dir[i].directory;
+            break;
+        }
+    }
+    if (i == 1) {
+        if (pfvol_context_active(context_id)) {
+            for (i = 1; i < 1; i++) {
+                if (!(p_vol->current_dir[i].stat & 1)) {
+                    p_vol->current_dir[i].stat |= 1;
+                    p_vol->current_dir[i].context_id = context_id;
+                    *p_current_dir = p_vol->current_dir[i].directory;
+                    break;
+                }
+            }
+        } else *p_current_dir = p_vol->current_dir[0].directory;
+    }
+    return 0;
+}
+
+void VFiPFVOL_SetCurrentVolume(PF_VOLUME* p_vol) {
+    s32 context_id;
+    u32 i;
+    VFiPFSYS_GetCurrentContextID(&context_id);
+    for (i = 1; i < 1; i++) {
+        if ((lbl_8053B248.current_vol[i].stat & 1) && context_id == lbl_8053B248.current_vol[i].context_id) {
+            lbl_8053B248.current_vol[i].p_vol = p_vol;
+            break;
+        }
+    }
+    if (i == 1 && pfvol_context_active(context_id)) {
+        for (i = 1; i < 1; i++) {
+            if (!(lbl_8053B248.current_vol[i].stat & 1)) {
+                lbl_8053B248.current_vol[i].stat |= 1;
+                lbl_8053B248.current_vol[i].context_id = context_id;
+                lbl_8053B248.current_vol[i].p_vol = p_vol;
+                break;
+            }
+        }
+    }
+    lbl_8053B248.current_vol[0].p_vol = p_vol;
+}
+
+PF_VOLUME* VFiPFVOL_GetCurrentVolume(void) {
+    PF_VOLUME* p_vol = NULL;
+    s32 context_id;
+    u32 i;
+    VFiPFSYS_GetCurrentContextID(&context_id);
+    for (i = 1; i < 1; i++) {
+        if ((lbl_8053B248.current_vol[i].stat & 1) && context_id == lbl_8053B248.current_vol[i].context_id) {
+            p_vol = lbl_8053B248.current_vol[i].p_vol;
+            break;
+        }
+    }
+    if (i == 1) {
+        if (pfvol_context_active(context_id)) {
+            for (i = 1; i < 1; i++) {
+                if (!(lbl_8053B248.current_vol[i].stat & 1)) {
+                    lbl_8053B248.current_vol[i].stat |= 1;
+                    lbl_8053B248.current_vol[i].context_id = context_id;
+                    p_vol = lbl_8053B248.current_vol[i].p_vol;
+                    break;
+                }
+            }
+        } else p_vol = lbl_8053B248.current_vol[0].p_vol;
+    }
+    return p_vol;
+}
+
+// TODO: clean up, give variables real names
+PF_VOLUME* VFiPFVOL_GetVolumeFromDrvChar(s8 drv_char) {
+    s16 index = VFipf_toupper(drv_char) - 'A';
+
+    if (index < 0 || index >= 26) {
+        return NULL;
+    }
+    return &lbl_8053B248.volumes[index];
+}
+
+// TODO: clean up, give variables real names
+void VFiPFVOL_LoadVolumeLabelFromBuf(const u8* buf, PF_VOLUME* p_vol) {
+    VFipf_memcpy(p_vol->label, buf, 11);
+    p_vol->label[11] = 0;
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFVOL_errnum(void) {
+    return lbl_8053B248.last_error;
+}
+
+// TODO: clean up - body adapted from the ogws pf_volume.c donor; give variables real names
+s32 VFiPFVOL_getdev(s8 drv_char, struct PF_DEV_INF* dev_inf) {
+    struct PF_VOLUME* p_vol;
+    s32 err;
+
+    p_vol = VFiPFVOL_GetVolumeFromDrvChar_inl(drv_char);
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    if (dev_inf == NULL) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+
+    err = VFiPFVOL_CheckForRead_inl(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+
+    dev_inf->bps = p_vol->bpb.bytes_per_sector;
+    dev_inf->spc = p_vol->bpb.sectors_per_cluster;
+    dev_inf->cls = p_vol->bpb.num_clusters;
+
+    err = VFiPFFAT_CountFreeClusters(p_vol, &dev_inf->ecl);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+
+    return 0;
+}
+
+// TODO: clean up - body adapted from the ogws pf_volume.c donor; give variables real names
+s32 VFiPFVOL_attach(struct PF_DRV_TBL* p_drv) {
+    s32 vol_idx;
+    struct PF_VOLUME* p_vol;
+    s32 err;
+
+    if (p_drv == NULL || p_drv->cache->num_fat_pages < 1 || p_drv->cache->num_data_pages < 2 || p_drv->cache->pages == NULL || p_drv->cache->buffers == NULL || ((u32)p_drv->cache->pages & 3) != 0 || ((u32)p_drv->cache->buffers & 3) != 0) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    if (p_drv->cache->num_fat_buf_size == 0) {
+        p_drv->cache->num_fat_buf_size = 1;
+    }
+    if (p_drv->cache->num_data_buf_size == 0) {
+        p_drv->cache->num_data_buf_size = 1;
+    }
+
+    if (p_drv->cache->num_fat_pages / p_drv->cache->num_fat_buf_size < 1) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    if (p_drv->cache->num_data_pages / p_drv->cache->num_data_buf_size < 2) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+
+    p_drv->stat = 0;
+    p_drv->drive = 0;
+
+    for (vol_idx = 0; vol_idx < 26; vol_idx++) {
+        p_vol = &lbl_8053B248.volumes[vol_idx];
+        if ((p_vol->flags & 1) == 0) {
+            break;
+        }
+    }
+
+    if (vol_idx < 0 || vol_idx >= 26 || lbl_8053B248.num_attached_drives < 0 || lbl_8053B248.num_attached_drives >= 26) {
+        lbl_8053B248.last_error = 4;
+        return 4;
+    }
+
+    p_vol->num_free_clusters = -1;
+    p_vol->last_free_cluster = -1;
+
+    err = VFiPFVOL_p_attach_inl(p_vol, p_drv, vol_idx);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        return err;
+    }
+
+    p_vol->flags |= 1;
+    p_drv->stat |= 1;
+    p_vol->drv_char = vol_idx + 'A';
+    p_drv->drive = vol_idx + 'A';
+
+    lbl_8053B248.num_attached_drives++;
+
+    err = VFiPFVOL_CheckMediaInsert_inl(p_vol);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return 0;
+    }
+
+    err = VFiPFDRV_IsInserted(p_vol);
+    if (err != 0) {
+        err = VFiPFVOL_p_mount_inl(p_vol);
+        if (err != 0) {
+            lbl_8053B248.last_error = err;
+            p_vol->last_error = err;
+            return 0;
+        }
+        p_drv->stat |= 2;
+    }
+
+    return 0;
+}
+
+s32 VFiPFVOL_detach(s8 drv_char) {
+    s16 index = VFipf_toupper(drv_char) - 'A';
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    if (index < 0 || index >= 26) {
+        p_vol = NULL;
+    } else {
+        p_vol = &lbl_8053B248.volumes[index];
+    }
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if (p_vol->flags & 2) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    if (!(p_vol->flags & 1)) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    err = VFiPFDRV_finalize(p_vol);
+    err = (err != 0) ? err : 0;
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    p_vol->flags &= ~1;
+    lbl_8053B248.num_attached_drives--;
+    return 0;
+}
+
+// HYPOTHESIS: VFiPFVOL_format. Pass the format parameter through to the mount helper.
+s32 fn_803C1F84(s8 drv_char, const u8* param) {
+    s16 index;
+    PF_VOLUME* p_vol;
+    s32 err;
+
+    index = VFipf_toupper(drv_char) - 'A';
+    if (index < 0 || index >= 26) {
+        p_vol = NULL;
+    } else {
+        p_vol = &lbl_8053B248.volumes[index];
+    }
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if (!(p_vol->flags & 1)) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    if (VFiPFDRV_IsInserted(p_vol) == 0) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    if (p_vol->num_opened_files != 0) {
+        VFiPFFILE_FinalizeAllFiles(p_vol);
+        VFiPFCACHE_FreeAllCaches(p_vol);
+    }
+    if (p_vol->num_opened_directories != 0) {
+        VFiPFDIR_FinalizeAllDirs(p_vol);
+    }
+    err = fn_803C093C(p_vol, param);
+    if (err != 0) {
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        return err;
+    }
+    p_vol->fsi_flag |= 4;
+    if (p_vol->bpb.fat_type == FAT_32) {
+        p_vol->num_free_clusters = p_vol->bpb.num_clusters - 1;
+    } else {
+        p_vol->num_free_clusters = p_vol->bpb.num_clusters;
+    }
+    return 0;
+}
+
+// TODO: clean up, give variables real names
+s32 VFiPFVOL_unmount(s8 drv_char, u32 mode) {
+    s16 index;
+    PF_VOLUME* p_vol;
+    s32 result;
+    s32 err;
+
+    result = 0;
+    index = VFipf_toupper(drv_char) - 'A';
+    if (index < 0 || index >= 26) {
+        p_vol = NULL;
+    } else {
+        p_vol = &lbl_8053B248.volumes[index];
+    }
+    if (p_vol == NULL) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if (!(p_vol->flags & 1)) {
+        lbl_8053B248.last_error = 10;
+        return 10;
+    }
+    if (mode != 0 && !(mode & 1)) {
+        lbl_8053B248.last_error = 10;
+        p_vol->last_error = 10;
+        return 10;
+    }
+    if (((p_vol->flags >> 1) & 1) & VFiPFDRV_IsDetected(p_vol)) {
+        VFiPFFILE_FinalizeAllFiles(p_vol);
+        VFiPFDIR_FinalizeAllDirs(p_vol);
+        VFiPFCACHE_FreeAllCaches(p_vol);
+        if (VFiPFDRV_unmount(p_vol, 1) == 0) {
+            if (p_vol->flags & 2) {
+                p_vol->current_dir[0].stat = 0;
+            }
+            p_vol->flags &= ~2;
+        }
+        lbl_8053B248.num_mounted_volumes--;
+    }
+    if (!(p_vol->flags & 2)) {
+        return 0;
+    }
+    if (p_vol->num_opened_files != 0 || p_vol->num_opened_directories != 0) {
+        result = 1;
+        lbl_8053B248.last_error = 0x13;
+        p_vol->last_error = 0x13;
+        if (!(mode & 1)) {
+            return 0x13;
+        }
+    }
+    err = VFiPFVOL_p_unmount(p_vol, mode);
+    if (err != 0 && result == 0) {
+        result = 1;
+        lbl_8053B248.last_error = err;
+        p_vol->last_error = err;
+        if (!(mode & 1)) {
+            result = err;
+        }
+    }
+    return result;
 }
