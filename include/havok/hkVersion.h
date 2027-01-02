@@ -43,7 +43,7 @@ struct hkVersionRegistry : hkSingleton<hkVersionRegistry> {
     hkArray<const Updater*> m_updaters;                                 // 0x08
     hkStringMap<hkClassNameRegistry*> m_versionToClassNameRegistryMap;  // 0x14
 
-    static const Updater* const StaticLinkedUpdaters[];
+    static const Updater* StaticLinkedUpdaters[];
     static const ClassVersion StaticLinkedClassVersions[];
 
     hkVersionRegistry();

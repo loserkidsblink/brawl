@@ -1705,7 +1705,7 @@ config.libs = [
             Object(Matching, "havok/hkRootLevelContainerClass.cpp"),
             Object(Matching, "havok/hkStructureLayout.cpp", extra_cflags=["-inline noauto"]),
             Object(Matching, "havok/hkVtableClassRegistry.cpp", extra_cflags=["-inline noauto"]),
-            Object(NonMatching, "havok/hkVersionRegistry.cpp", extra_cflags=["-inline noauto"]),
+            Object(Matching, "havok/hkVersionRegistry.cpp", extra_cflags=["-inline noauto"]),
             Object(Matching, "havok/hkVersionUtil.cpp", extra_cflags=["-inline noauto"]),
             Object(Matching, "havok/hkMotionState.cpp"),
             Object(Matching, "havok/hkMathTypes.cpp"),

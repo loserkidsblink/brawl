@@ -13092,6 +13092,7 @@ CC008000:WGPIPE
 80488F50:__vt__28hkDefaultBuiltinTypeRegistry
 80488F70:__vt__21hkVtableClassRegistry
 80488F88:__vt__28hkFinishLoadedObjectRegistry
+80489098:__vt__17hkVersionRegistry
 8048F648:GPIInfoCacheFilename
 8048F800:GPSearchManagerHostname
 8048FBE0:static_qr2_rec
@@ -13576,6 +13577,7 @@ CC008000:WGPIPE
 8059FF80:g_gfSceneRoot
 8059FF84:g_extraLight
 8059FFA0:g_gfArchiveManager
+8059FFA8:StaticLinkedUpdaters__17hkVersionRegistry
 8059FFAC:g_gfApplication
 8059FFC8:g_effectTable
 8059FFD0:g_gfErrorManager
@@ -13888,6 +13890,7 @@ CC008000:WGPIPE
 805A37B0:__GXData
 805A3AA0:BT_BD_ANY
 805A3AD0:TMCC_JPEGDEC_numComponents
+805A5120:StaticLinkedClassVersions__17hkVersionRegistry
 805A5130:DefaultBlackColor
 805A5148:bd_addr_null
 

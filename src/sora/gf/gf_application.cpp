@@ -89,9 +89,10 @@ hkStaticTypeInfo lbl_80494890("hkCollidable", NULL, NULL, NULL);
 hkStaticTypeInfo lbl_804948A0("hkConstraintInfo", NULL, NULL, NULL);
 hkStaticTypeInfo lbl_804948B0("hkMaterial", NULL, NULL, NULL);
 
-// BYTES: eight bytes of small zero data precede the singleton; nothing in the game reads them.
-u32 lbl_8059FFA4;
-u32 lbl_8059FFA8;
+// Both static version lists contain only their terminator. The registry reads them at 8059FFA8 and 805A5120.
+// HYPOTHESIS: both belong here with the other Havok registration data.
+const hkVersionRegistry::Updater* hkVersionRegistry::StaticLinkedUpdaters[] = { NULL };
+const hkVersionRegistry::ClassVersion hkVersionRegistry::StaticLinkedClassVersions[] = { { NULL, NULL } };
 gfApplication* g_gfApplication;
 // HYPOTHESIS: the singleton of gfErrorManager (stored by gfApplication::init).
 gfErrorManager* lbl_8059FFB0;

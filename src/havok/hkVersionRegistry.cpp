@@ -14,7 +14,7 @@ int hkVersionRegistry::Updater::getNumElements(const Updater* const* updaters) {
 }
 
 hkVersionRegistry::hkVersionRegistry()
-    : m_updaters((const Updater**)StaticLinkedUpdaters, Updater::getNumElements(StaticLinkedUpdaters),
+    : m_updaters(StaticLinkedUpdaters, Updater::getNumElements(StaticLinkedUpdaters),
                  Updater::getNumElements(StaticLinkedUpdaters)) {
 }
 
