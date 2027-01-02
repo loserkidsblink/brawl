@@ -23,7 +23,7 @@ extern CXStream g_LZEncodedAlertFont;
 // global defined in ms_resfont.cpp
 extern nw4r::ut::ResFont g_AlertFont;
 
-// probably defined in gf_file_io.cpp
+// Defined in gf_error_messages.cpp.
 extern const char* g_ErrorMsgTable[12];
 
 static gfErrorManager* g_gfErrorManager;

@@ -126,6 +126,10 @@ sora/gf/gf_error_check.cpp:
 	.bss        start:0x804948E8 end:0x80494900
 	.sdata      start:0x8059C508 end:0x8059C520
 
+sora/gf/gf_error_messages.cpp:
+	.data       start:0x80420C28 end:0x80420FC0
+	.sdata      start:0x8059C520 end:0x8059C528
+
 sora/gf/gf_file_io.cpp:
 	.text       start:0x8001B784 end:0x80020B38
 	.ctors      start:0x804064F0 end:0x804064F4
