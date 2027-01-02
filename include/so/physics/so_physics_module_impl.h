@@ -8,7 +8,6 @@
 #include <so/anim/so_anim_cmd_event_presenter.h>
 #include <so/so_array.h>
 #include <so/so_null.h>
-#include <so/status/so_status_event_presenter.h>
 #include <types.h>
 
 class acAnimCmd;
@@ -125,6 +124,9 @@ public:
     virtual void setToeAngleLimit(int ikId, float limit) = 0;
 };
 static_assert(sizeof(soPhysicsModule) == 0xC, "Class is wrong size!");
+
+// BYTES: declaring the observer after the interface places its RTTI before the interface RTTI.
+#include <so/status/so_status_event_presenter.h>
 
 class soPhysicsModuleImpl : public soPhysicsModule, public soStatusEventObserver, public soAnimCmdEventObserver {
 public:

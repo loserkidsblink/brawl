@@ -1,3 +1,8 @@
+#define AC_ANIM_CMD_ARG_LIST_WRAPPED // BYTES: like the model module, this object leaves no bare table destructor.
+// BYTES: soEventObserver<soStatusEventObserver> follows the out-of-line status observer methods.
+#define SO_EVENT_OBSERVER_CTOR_DTOR_OUT_OF_CLASS
+#define SO_EVENT_OBSERVER_ADD_OUT_OF_CLASS
+#define SO_EVENT_OBSERVER_PRIVATE_OUT_OF_CLASS
 #define SO_EVENT_OBSERVER_CHECK_ORDER
 #define SO_PHYSICS_MODULE_IMPL_FULL
 #define SO_PHYSICS_MODULE_IMPL_UNIT
@@ -25,9 +30,12 @@ extern "C" void fn_80098188(phIkController* controller, int idx, float weight);
 extern "C" u32 fn_80096FB0(phIkController* controller, const char* name0, const char* name1, const char* name2, const char* name3, nw4r::g3d::ResMdl* resMdl, int flag);
 extern "C" phIkController* fn_8009B238(void* data);
 u32 lbl_27_data_DE8 = 0xFFFFFFFF;
-// BYTES: the stated alignment (the address is 4-aligned) turns copy propagation off in setUpMtx2ndBoth, the only
-// function that reads it, so the single-use locals there stay in registers of their own (99.773% without it).
-extern u8 lbl_27_data_DEC __attribute__((aligned(4)));
+
+// BYTES: the zero byte at .data+0xDEC precedes the jump table. Its four-byte alignment
+// keeps the single-use locals in separate registers in setUpMtx2ndBoth.
+#pragma explicit_zero_data on
+u8 lbl_27_data_DEC __attribute__((aligned(4))) = 0;
+#pragma explicit_zero_data reset
 
 // HYPOTHESIS: layout of one entry of the IK table behind m_ikData.
 struct soPhysicsIKNodeTable {
@@ -35,11 +43,7 @@ struct soPhysicsIKNodeTable {
     int m_count;
 };
 
-soPhysicsModule::~soPhysicsModule() {
-}
-
-void soStatusEventObserver::notifyEventChangeStatus(int, int, const soStatusData*, soModuleAccesser*) {
-}
+inline soPhysicsModule::~soPhysicsModule() { }
 
 soPhysicsModuleImpl::soPhysicsModuleImpl(soModuleAccesser* acc, void* ikData, soArray<soPhysicsIKHandle>* handles, int n)
     : soStatusEventObserver(static_cast<soEventManager&>(acc->getEventManageModule()).getManageId(), (s8)-1),
@@ -62,6 +66,7 @@ soPhysicsModuleImpl::soPhysicsModuleImpl(soModuleAccesser* acc, void* ikData, so
         m_ikHandles->at(i).unk34 = 0.0f;
     }
 }
+
 
 soPhysicsModuleImpl::~soPhysicsModuleImpl() {
     destructController();
@@ -122,6 +127,43 @@ void soPhysicsModuleImpl::constructController(u32 binResId, u16 fileIndex2nd, u1
     }
 }
 
+void soPhysicsModuleImpl::destructController() {
+    if (m_2ndaryController != NULL) {
+        delete m_2ndaryController;
+        m_2ndaryController = NULL;
+    }
+    if (m_2ndary2Controller != NULL) {
+        delete m_2ndary2Controller;
+        m_2ndary2Controller = NULL;
+    }
+    if (unk30 != NULL) {
+        delete unk30;
+        unk30 = NULL;
+    }
+}
+
+void soPhysicsModuleImpl::deactivate() {
+    set2nd(0);
+    set2ndBothStatus(3);
+    int count = m_ikHandles->size();
+    for (int i = 0; i < count; i++) {
+        setIK(i, 0.0f);
+    }
+}
+
+// HYPOTHESIS: activate clears the two high flags and sets unk44_20.
+void soPhysicsModuleImpl::activate() {
+    set2nd(1);
+    set2ndBothStatus(3);
+    unk44_80 = 0;
+    m_2ndSleep = 0;
+    unk44_20 = 1;
+    int count = m_ikHandles->size();
+    for (int i = 0; i < count; i++) {
+        setIK(i, 0.0f);
+    }
+}
+
 void soPhysicsModuleImpl::begin() {
     unk44_80 = 0;
     if (m_2ndaryController != NULL) {
@@ -130,6 +172,70 @@ void soPhysicsModuleImpl::begin() {
         } else {
             m_2ndaryController->setSleep(m_2ndSleep);
         }
+    }
+}
+
+void soPhysicsModuleImpl::setUpMtxIK() {
+    if (unk30 != NULL && isIK() == true) {
+        bool any = false;
+        for (int i = 0; i < m_ikHandles->size(); i++) {
+            fn_80098188(unk30, m_ikHandles->at(i).unk0, m_ikHandles->at(i).unk34);
+            if (isIK(i) == true) {
+                fn_80097C94(unk30, m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk4);
+                fn_80097E94(unk30, m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk1c);
+                unk30->setStressReferencePoint(m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk28);
+                if (*(float*)&m_ikHandles->at(i).unk10.unk0 != 0.0f ||
+                    *(float*)&m_ikHandles->at(i).unk10.unk4 != 0.0f ||
+                    *(float*)&m_ikHandles->at(i).unk18 != 0.0f) {
+                    unk30->setNormal(m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk10);
+                }
+                any = true;
+            }
+        }
+        if (any == true) {
+            Matrix* worldMtx = m_moduleAccesser->getModelModule().getWorldMtxArray();
+            m_moduleAccesser->getModelModule().getScnMdl();
+            fn_800969E0(unk30, worldMtx);
+        }
+    }
+}
+
+bool soPhysicsModuleImpl::isIK(int ikId) {
+    return m_ikHandles->at(ikId).unk34 > 0.0f;
+}
+
+static inline void setUpMtx2ndBoth(ph2ndary2Controller* controller, Matrix* worldMtx, nw4r::g3d::ScnMdl* scnMdl) {
+    if (controller->m_controller[0] != NULL) {
+        controller->m_controller[0]->unkE9 = 1;
+        if (controller->unk08[1]) {
+            controller->m_controller[0]->initNode(worldMtx, scnMdl->m_resMdl);
+            fn_80092250(controller->m_controller[0]);
+            fn_8008AD64(controller);
+            ph2ndaryController* first = controller->m_controller[0];
+            first->unk20 = lbl_27_data_DEC;
+            controller->unk08[1] = 0;
+        } else {
+            controller->m_controller[0]->calacCallBackTimingCFor2ndary((int)worldMtx, (int)scnMdl, 1, 0);
+        }
+    }
+    if (controller->m_controller[1] != NULL) {
+        controller->m_controller[1]->unkE9 = 1;
+        controller->m_controller[1]->calacCallBackTimingCFor2ndary((int)worldMtx, (int)scnMdl, 1, 0);
+    }
+}
+
+void soPhysicsModuleImpl::setUpMtx2ndBoth(bool reverse) {
+    if (m_2ndary2Controller != NULL && !unk44_80 &&
+        ((!reverse && is2ndBoth() == true) || (reverse == true && is2ndBothReverse() == true))) {
+        Matrix* worldMtx = m_moduleAccesser->getModelModule().getWorldMtxArray();
+        u32 nodes[200];
+        nw4r::g3d::ScnMdl* scnMdl = m_moduleAccesser->getModelModule().getScnMdl();
+        u32* lastNodes = nodes;
+        int count = m_2ndary2Controller->get2ndaryLastNode(lastNodes, scnMdl->m_resMdl);
+        m_moduleAccesser->getModelModule().setUpMtx(nodes, count);
+        ::setUpMtx2ndBoth(m_2ndary2Controller, worldMtx, m_moduleAccesser->getModelModule().getScnMdl());
+        m_moduleAccesser->getModelModule().setLockMtx(true);
+        unk44_80 = 1;
     }
 }
 
@@ -143,8 +249,26 @@ bool soPhysicsModuleImpl::isNcessarySetUpMtx2ndBoth(bool reverse) {
     return false;
 }
 
-bool soPhysicsModuleImpl::isIK(int ikId) {
-    return m_ikHandles->at(ikId).unk34 > 0.0f;
+static inline bool vec3Eq(const Vec3f& a, const Vec3f& b) {
+    return a.m_x == b.m_x && a.m_y == b.m_y && a.m_z == b.m_z;
+}
+
+bool soPhysicsModuleImpl::correct2ndBoth(const Vec3f* pos, float scale) {
+    if (m_2ndary2Controller != NULL && is2ndBothReverse() == true) {
+        soModelModule& model = m_moduleAccesser->getModelModule();
+        int activeNum = get2ndActiveNodeNum();
+        u32 nodeId = get2ndNodeId(activeNum);
+        Vec3f nodePos = model.getNodeGlobalPosition(nodeId, false);
+        if (vec3Eq(nodePos, *pos)) {
+            return true;
+        }
+        Matrix* worldMtx = m_moduleAccesser->getModelModule().getWorldMtxArray();
+        nw4r::g3d::ResMdl resMdl = m_moduleAccesser->getModelModule().getScnMdl()->m_resMdl;
+        if (m_2ndary2Controller->applyFeedback(scale, (int)worldMtx, resMdl, const_cast<Vec3f*>(pos)) == true) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void soPhysicsModuleImpl::setUpMtx2ndPreCollision() {
@@ -214,6 +338,63 @@ void soPhysicsModuleImpl::set2ndType(int type) {
     }
 }
 
+static inline void clear2ndLineInertia(ph2ndaryController* controller) {
+    for (int i = 0; i < controller->m_lines.getSize(); i++) {
+        nw4r::math::VEC3 zero(0.0f, 0.0f, 0.0f);
+        controller->m_lines[i]->unk1D8 = zero;
+    }
+    for (int i = 0; i < controller->m_lines.getSize(); i++) {
+        nw4r::math::VEC3 zero(0.0f, 0.0f, 0.0f);
+        controller->m_lines[i]->unk1C8 = zero;
+    }
+}
+
+static inline void set2ndLineInertiaInline2(ph2ndary2Controller* controller2, bool on) {
+    ph2ndaryController* controller = controller2->m_controller[0];
+    controller->unk64 = on;
+    if (on) {
+        clear2ndLineInertia(controller);
+    }
+}
+
+void soPhysicsModuleImpl::set2ndStatus(int status) {
+    ph2ndaryController* controller = m_2ndaryController;
+    if (controller != NULL) {
+        if (controller->m_active == 2 && (u8)status == 2) {
+            clear2ndLineInertia(controller);
+            fn_80091F28(controller);
+            if (controller->m_winding) {
+                controller->resetWinding();
+                controller->m_winding = 0;
+                controller->unk5D = 0;
+            }
+        }
+        controller->unk41 = status;
+    }
+}
+
+static inline void set2VectorValue(ph2ndaryController* controller, Vec3f first, Vec3f second) {
+    controller->set2Vector(&first, &second);
+}
+
+static inline void set2VectorValue2(ph2ndary2Controller* controller, Vec3f first, Vec3f second) {
+    set2VectorValue(controller->m_controller[0], first, second);
+}
+
+void soPhysicsModuleImpl::set2ndEndPos(const Vec3f* pos1, const Vec3f* pos2) {
+    if (m_2ndaryController != NULL) {
+        set2VectorValue(m_2ndaryController, *pos1, *pos2);
+    } else {
+        ph2ndary2Controller* controller = m_2ndary2Controller;
+        if (controller != NULL) {
+            set2VectorValue2(controller, *pos1, *pos2);
+            controller->m_controller[0]->unk57 = 9;
+            controller->m_controller[0]->unk41 = 9;
+            controller->m_controller[0]->m_active = 1;
+        }
+    }
+}
+
 int soPhysicsModuleImpl::get2ndLineCount() {
     if (m_2ndaryController != NULL) {
         return m_2ndaryController->m_lines.getSize();
@@ -260,6 +441,89 @@ void soPhysicsModuleImpl::set2ndLineLength(int lineId, float length) {
     }
 }
 
+void soPhysicsModuleImpl::set2ndLineInertia(bool on) {
+    if (m_2ndaryController != NULL) {
+        ph2ndaryController* controller = m_2ndaryController;
+        controller->unk64 = on;
+        if (on) {
+            clear2ndLineInertia(controller);
+        }
+    } else if (m_2ndary2Controller != NULL) {
+        set2ndLineInertiaInline2(m_2ndary2Controller, on);
+    }
+}
+
+static inline void set2ndLineInertia1(ph2ndaryController* controller, float value) {
+    for (int i = 0; i < controller->m_lines.getSize(); i++) {
+        controller->m_lines[i]->unk1D4 = value;
+    }
+}
+
+static inline void set2ndLineInertia2(ph2ndaryController* controller, float value) {
+    for (int i = 0; i < controller->m_lines.getSize(); i++) {
+        controller->m_lines[i]->unk1E4 = value;
+    }
+}
+
+static inline void set2ndLineInertia3(ph2ndaryController* controller, float value) {
+    for (int i = 0; i < controller->m_lines.getSize(); i++) {
+        controller->m_lines[i]->unk1E8 = value;
+    }
+}
+
+static inline void set2ndLineInertia1Both(ph2ndary2Controller* controller2, float value) {
+    set2ndLineInertia1(controller2->m_controller[0], value);
+    set2ndLineInertia1(controller2->m_controller[1], value);
+}
+
+static inline void set2ndLineInertia2Both(ph2ndary2Controller* controller2, float value) {
+    set2ndLineInertia2(controller2->m_controller[0], value);
+    set2ndLineInertia2(controller2->m_controller[1], value);
+}
+
+static inline void set2ndLineInertia3Both(ph2ndary2Controller* controller2, float value) {
+    set2ndLineInertia3(controller2->m_controller[0], value);
+    set2ndLineInertia3(controller2->m_controller[1], value);
+}
+
+void soPhysicsModuleImpl::set2ndLineInertiaValue(float a, float b, float c) {
+    if (m_2ndaryController != NULL) {
+        set2ndLineInertia1(m_2ndaryController, a);
+        set2ndLineInertia2(m_2ndaryController, b);
+        set2ndLineInertia3(m_2ndaryController, c);
+    } else {
+        ph2ndary2Controller* controller2 = m_2ndary2Controller;
+        if (controller2 != NULL) {
+            set2ndLineInertia1Both(controller2, a);
+            set2ndLineInertia2Both(m_2ndary2Controller, b);
+            set2ndLineInertia3Both(m_2ndary2Controller, c);
+        }
+    }
+}
+
+static inline void set2ndLineLength(ph2ndaryController* controller, int i, float length) {
+    // BYTES: both tests of unk55 are present, as in set2ndLineLength.
+    if (controller->unk55 == 0 && i == controller->m_lines.getSize() - 1) {
+        if (controller->unk55 != 0 && i != 0) {
+            controller->m_lines[i]->unk80 = length;
+        }
+    }
+}
+
+static inline void set2ndLineLengthBothAll(ph2ndary2Controller* controller, float length) {
+    int count = controller->m_controller[0]->m_lines.getSize();
+    for (int i = 0; i < count; ++i) {
+        set2ndLineLength(controller->m_controller[0], i, length);
+        set2ndLineLength(controller->m_controller[1], i, length);
+    }
+}
+
+void soPhysicsModuleImpl::set2ndLineLengthBothAll(float length) {
+    if (m_2ndary2Controller != NULL) {
+        ::set2ndLineLengthBothAll(m_2ndary2Controller, length);
+    }
+}
+
 int soPhysicsModuleImpl::get2ndActiveNodeNum() {
     if (m_2ndaryController != NULL) {
         return m_2ndaryController->getWeaponLineCount();
@@ -288,6 +552,13 @@ void soPhysicsModuleImpl::set2ndActiveNodeNum(int num) {
     }
 }
 
+void soPhysicsModuleImpl::set2ndRewind(int rewind) {
+    if (m_2ndaryController != NULL) {
+        int winding = rewind;
+        fn_80095990(m_2ndaryController, &winding);
+    }
+}
+
 void soPhysicsModuleImpl::set2ndBoth(int on) {
     ph2ndary2Controller* controller = m_2ndary2Controller;
     if (controller != NULL) {
@@ -302,6 +573,105 @@ void soPhysicsModuleImpl::set2ndBoth(int on) {
             controller->m_controller[1]->unk20 = on;
         }
     }
+}
+
+static inline int get2ndBothStatusInline(ph2ndary2Controller* controller) {
+    ph2ndaryController& first = *controller->m_controller[0];
+    int state = first.unk57;
+    int status;
+    ph2ndaryController* second = controller->m_controller[1];
+    if (second != NULL && !first.unk20 && !second->unk20) {
+        if (state == 8) {
+            status = 3;
+        } else {
+            status = 6;
+        }
+    } else if (state == 0) {
+        if (first.m_winding) {
+            status = 4;
+        } else {
+            status = 0;
+        }
+    } else if (state == 4) {
+        if (first.m_winding) {
+            status = 5;
+        } else {
+            status = 1;
+        }
+    } else if (state == 5) {
+        status = 2;
+    } else if (state == 6) {
+        if (first.m_winding) {
+            status = 5;
+        } else {
+            status = 1;
+        }
+    } else if (state == 7) {
+        status = 6;
+    } else if (state == 9) {
+        status = 7;
+    } else if (state == 10) {
+        status = 8;
+    } else {
+        status = 3;
+    }
+    return status;
+}
+
+bool soPhysicsModuleImpl::is2ndBoth() {
+    if (m_2ndary2Controller != NULL) {
+        return get2ndBothStatusInline(m_2ndary2Controller) != 3 &&
+               get2ndBothStatusInline(m_2ndary2Controller) != 2;
+    }
+    return false;
+}
+
+bool soPhysicsModuleImpl::is2ndBothReverse() {
+    ph2ndary2Controller* controller = m_2ndary2Controller;
+    if (controller != NULL) {
+        int state;
+        ph2ndaryController& first = *controller->m_controller[0];
+        state = first.unk57;
+        int status;
+        ph2ndaryController* second = controller->m_controller[1];
+        if (second != NULL && !first.unk20 && !second->unk20) {
+            if (state == 8) {
+                status = 3;
+            } else {
+                status = 6;
+            }
+        } else if (state == 0) {
+            if (first.m_winding) {
+                status = 4;
+            } else {
+                status = 0;
+            }
+        } else if (state == 4) {
+            if (first.m_winding) {
+                status = 5;
+            } else {
+                status = 1;
+            }
+        } else if (state == 5) {
+            status = 2;
+        } else if (state == 6) {
+            if (first.m_winding) {
+                status = 5;
+            } else {
+                status = 1;
+            }
+        } else if (state == 7) {
+            status = 6;
+        } else if (state == 9) {
+            status = 7;
+        } else if (state == 10) {
+            status = 8;
+        } else {
+            status = 3;
+        }
+        return status == 2;
+    }
+    return false;
 }
 
 void soPhysicsModuleImpl::set2ndBothStatus(int status) {
@@ -371,6 +741,19 @@ void soPhysicsModuleImpl::set2ndBothReverseFlag(int flag) {
     }
 }
 
+void soPhysicsModuleImpl::set2ndPower(int index, Vec3f* pos) {
+    if (m_2ndaryController != NULL) {
+        nw4r::math::VEC3 power = *(nw4r::math::VEC3*)pos;
+        m_2ndaryController->setPower(index, &power);
+    } else {
+        ph2ndary2Controller* controller = m_2ndary2Controller;
+        if (controller != NULL) {
+            nw4r::math::VEC3 power = *(nw4r::math::VEC3*)pos;
+            controller->m_controller[0]->setPower(index, &power);
+        }
+    }
+}
+
 u32 soPhysicsModuleImpl::get2ndNodeId(int lineId) {
     if (m_2ndaryController != NULL) {
         return m_2ndaryController->getWeaponStartID(lineId);
@@ -379,303 +762,6 @@ u32 soPhysicsModuleImpl::get2ndNodeId(int lineId) {
         return m_2ndary2Controller->m_controller[0]->getWeaponStartID(lineId);
     }
     return 0;
-}
-
-void soPhysicsModuleImpl::set2ndPosSplit(int split) {
-    ph2ndaryController* controller = m_2ndaryController;
-    if (controller != NULL) {
-        controller->unkE8 = split;
-        return;
-    }
-    if (m_2ndary2Controller != NULL) {
-        m_2ndary2Controller->m_controller[0]->unkE8 = split;
-    }
-}
-
-bool soPhysicsModuleImpl::is2ndHitCollision() {
-    if (m_2ndaryController != NULL) {
-        return m_2ndaryController->isHitCollisionLastNode2Pos(7);
-    }
-    if (m_2ndary2Controller != NULL) {
-        return m_2ndary2Controller->isHitCollisionLastNode2Pos();
-    }
-    return false;
-}
-
-void soPhysicsModuleImpl::set2ndWeaponScale(float scale) {
-    ph2ndaryController* controller = m_2ndaryController;
-    if (controller != NULL) {
-        controller->m_weaponScale = scale;
-        return;
-    }
-    ph2ndary2Controller* controller2 = m_2ndary2Controller;
-    if (controller2 != NULL) {
-        controller2->m_controller[0]->m_weaponScale = scale;
-        controller2->m_controller[1]->m_weaponScale = scale;
-    }
-}
-
-void soPhysicsModuleImpl::set2ndCliffDir(float lr) {
-    bool left = lr == -1.0f;
-    ph2ndaryController* controller = m_2ndaryController;
-    if (controller != NULL) {
-        controller->unk56 = left;
-        return;
-    }
-    ph2ndary2Controller* controller2 = m_2ndary2Controller;
-    if (controller2 != NULL) {
-        controller2->m_controller[0]->unk56 = left;
-        controller2->m_controller[1]->unk56 = left;
-    }
-}
-
-void soPhysicsModuleImpl::sync2ndSavedPosition() {
-    ph2ndaryController* controller = m_2ndaryController;
-    if (controller != NULL) {
-        controller->unk0E = 1;
-    }
-}
-
-bool soPhysicsModuleImpl::isIK() {
-    if (unk30 != 0) {
-        for (int i = 0; i < m_ikHandles->size(); i++) {
-            if (isIK(i) == true) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-bool soPhysicsModuleImpl::isObserv(char group) {
-    return group == 0x17;
-}
-
-void soPhysicsModuleImpl::set2ndSleep(bool sleep) {
-    m_2ndSleep = sleep;
-}
-
-void soPhysicsModuleImpl::set2ndPreCollisionNode(int nodeId) {
-    m_2ndPreCollisionNode = nodeId;
-}
-
-void soPhysicsModuleImpl::set2ndDefault() {
-    set2nd(m_2ndDefault);
-}
-
-void soPhysicsModuleImpl::set2ndDefault(int on) {
-    m_2ndDefault = on;
-}
-
-void soPhysicsModuleImpl::destructController() {
-    if (m_2ndaryController != NULL) {
-        delete m_2ndaryController;
-        m_2ndaryController = NULL;
-    }
-    if (m_2ndary2Controller != NULL) {
-        delete m_2ndary2Controller;
-        m_2ndary2Controller = NULL;
-    }
-    if (unk30 != NULL) {
-        delete unk30;
-        unk30 = NULL;
-    }
-}
-
-bool soPhysicsModuleImpl::is2ndBothReverse() {
-    ph2ndary2Controller* controller = m_2ndary2Controller;
-    if (controller != NULL) {
-        int state;
-        ph2ndaryController& first = *controller->m_controller[0];
-        state = first.unk57;
-        int status;
-        ph2ndaryController* second = controller->m_controller[1];
-        if (second != NULL && !first.unk20 && !second->unk20) {
-            if (state == 8) {
-                status = 3;
-            } else {
-                status = 6;
-            }
-        } else if (state == 0) {
-            if (first.m_winding) {
-                status = 4;
-            } else {
-                status = 0;
-            }
-        } else if (state == 4) {
-            if (first.m_winding) {
-                status = 5;
-            } else {
-                status = 1;
-            }
-        } else if (state == 5) {
-            status = 2;
-        } else if (state == 6) {
-            if (first.m_winding) {
-                status = 5;
-            } else {
-                status = 1;
-            }
-        } else if (state == 7) {
-            status = 6;
-        } else if (state == 9) {
-            status = 7;
-        } else if (state == 10) {
-            status = 8;
-        } else {
-            status = 3;
-        }
-        return status == 2;
-    }
-    return false;
-}
-
-
-void soPhysicsModuleImpl::set2ndRewind(int rewind) {
-    if (m_2ndaryController != NULL) {
-        int winding = rewind;
-        fn_80095990(m_2ndaryController, &winding);
-    }
-}
-
-void soPhysicsModuleImpl::off2ndWind() {
-    set2ndWind(false);
-    unk44_10 = 1;
-}
-
-void soPhysicsModuleImpl::setToeAngleLimit(int ikId, float limit) {
-    if (unk30 != NULL) {
-        unk30->setToeAngle(m_ikHandles->at(ikId).unk0, limit);
-    }
-}
-
-const char* soPhysicsModuleImpl::getIKEndNodeName(int ikId, int index) {
-    soPhysicsIKNodeTable* table = static_cast<soPhysicsIKNodeTable*>(m_ikData);
-    return table[ikId].m_names[table[ikId].m_count - (index + 1)];
-}
-
-// HYPOTHESIS: the handle stores the normal as three floats at +0x10.
-void soPhysicsModuleImpl::setIKNormal(int ikId, const Vec3f* normal) {
-    if (unk30 != NULL) {
-        *(Vec3f*)&m_ikHandles->at(ikId).unk10 = *normal;
-    }
-}
-
-// HYPOTHESIS: three vectors, stored at +0x4, +0x1c and +0x28 of the IK handle.
-void soPhysicsModuleImpl::setIKTargetPos(int ikId, const Vec3f* pos, const Vec3f* pos2, const Vec3f* pos3) {
-    if (unk30 != NULL) {
-        *(Vec3f*)&m_ikHandles->at(ikId).unk4 = *pos;
-        *(Vec3f*)&m_ikHandles->at(ikId).unk1c = *pos2;
-        *(Vec3f*)&m_ikHandles->at(ikId).unk28 = *pos3;
-    }
-}
-
-// HYPOTHESIS: setIK takes the IK weight (compared with and stored to unk34).
-void soPhysicsModuleImpl::setIK(int ikId, float value) {
-    if (unk30 != NULL) {
-        if (value != m_ikHandles->at(ikId).unk34) {
-            bool wasIK = isIK(ikId);
-            m_ikHandles->at(ikId).unk34 = value;
-            bool nowIK = isIK(ikId);
-            if (nowIK != wasIK) {
-                if (!nowIK) {
-                    soPhysicsIKHandle& h0 = m_ikHandles->at(ikId);
-                    soPhysicsIKHandle& h1 = m_ikHandles->at(ikId);
-                    soPhysicsIKHandle& h2 = m_ikHandles->at(ikId);
-                    *(float*)&h0.unk18 = 0.0f;
-                    *(float*)&h1.unk10.unk4 = 0.0f;
-                    *(float*)&h2.unk10.unk0 = 0.0f;
-                }
-                if (unk30 != NULL) {
-                    unk30->setEnable(m_ikHandles->at(ikId).unk0, nowIK);
-                }
-            }
-        }
-    }
-}
-
-void soPhysicsModuleImpl::deactivate() {
-    set2nd(0);
-    set2ndBothStatus(3);
-    int count = m_ikHandles->size();
-    for (int i = 0; i < count; i++) {
-        setIK(i, 0.0f);
-    }
-}
-
-// HYPOTHESIS: activate clears the two high flags and sets unk44_20.
-void soPhysicsModuleImpl::activate() {
-    set2nd(1);
-    set2ndBothStatus(3);
-    unk44_80 = 0;
-    m_2ndSleep = 0;
-    unk44_20 = 1;
-    int count = m_ikHandles->size();
-    for (int i = 0; i < count; i++) {
-        setIK(i, 0.0f);
-    }
-}
-
-void soPhysicsModuleImpl::set2ndWind(bool on) {
-    ph2ndaryController* controller = m_2ndaryController;
-    if (controller != NULL) {
-        if (!unk44_10 && unk44_20 != on) {
-            controller->unkE9 = !on;
-            m_moduleAccesser->getLinkModule().setConstraint2ndWind(on);
-            unk44_20 = on;
-        }
-    }
-}
-
-static inline int get2ndBothStatusInline(ph2ndary2Controller* controller) {
-    ph2ndaryController& first = *controller->m_controller[0];
-    int state = first.unk57;
-    int status;
-    ph2ndaryController* second = controller->m_controller[1];
-    if (second != NULL && !first.unk20 && !second->unk20) {
-        if (state == 8) {
-            status = 3;
-        } else {
-            status = 6;
-        }
-    } else if (state == 0) {
-        if (first.m_winding) {
-            status = 4;
-        } else {
-            status = 0;
-        }
-    } else if (state == 4) {
-        if (first.m_winding) {
-            status = 5;
-        } else {
-            status = 1;
-        }
-    } else if (state == 5) {
-        status = 2;
-    } else if (state == 6) {
-        if (first.m_winding) {
-            status = 5;
-        } else {
-            status = 1;
-        }
-    } else if (state == 7) {
-        status = 6;
-    } else if (state == 9) {
-        status = 7;
-    } else if (state == 10) {
-        status = 8;
-    } else {
-        status = 3;
-    }
-    return status;
-}
-
-bool soPhysicsModuleImpl::is2ndBoth() {
-    if (m_2ndary2Controller != NULL) {
-        return get2ndBothStatusInline(m_2ndary2Controller) != 3 &&
-               get2ndBothStatusInline(m_2ndary2Controller) != 2;
-    }
-    return false;
 }
 
 static inline nw4r::math::MTX34 getCtrlLineMtx(ph2ndaryController* ctrl, int lineId) {
@@ -723,232 +809,136 @@ void soPhysicsModuleImpl::set2ndLinePos(int lineId, Vec3f* pos) {
     }
 }
 
-static inline bool vec3Eq(const Vec3f& a, const Vec3f& b) {
-    return a.m_x == b.m_x && a.m_y == b.m_y && a.m_z == b.m_z;
+void soPhysicsModuleImpl::set2ndPosSplit(int split) {
+    ph2ndaryController* controller = m_2ndaryController;
+    if (controller != NULL) {
+        controller->unkE8 = split;
+        return;
+    }
+    if (m_2ndary2Controller != NULL) {
+        m_2ndary2Controller->m_controller[0]->unkE8 = split;
+    }
 }
 
-bool soPhysicsModuleImpl::correct2ndBoth(const Vec3f* pos, float scale) {
-    if (m_2ndary2Controller != NULL && is2ndBothReverse() == true) {
-        soModelModule& model = m_moduleAccesser->getModelModule();
-        int activeNum = get2ndActiveNodeNum();
-        u32 nodeId = get2ndNodeId(activeNum);
-        Vec3f nodePos = model.getNodeGlobalPosition(nodeId, false);
-        if (vec3Eq(nodePos, *pos)) {
-            return true;
+bool soPhysicsModuleImpl::is2ndHitCollision() {
+    if (m_2ndaryController != NULL) {
+        return m_2ndaryController->isHitCollisionLastNode2Pos(7);
+    }
+    if (m_2ndary2Controller != NULL) {
+        return m_2ndary2Controller->isHitCollisionLastNode2Pos();
+    }
+    return false;
+}
+
+void soPhysicsModuleImpl::set2ndWind(bool on) {
+    ph2ndaryController* controller = m_2ndaryController;
+    if (controller != NULL) {
+        if (!unk44_10 && unk44_20 != on) {
+            controller->unkE9 = !on;
+            m_moduleAccesser->getLinkModule().setConstraint2ndWind(on);
+            unk44_20 = on;
         }
-        Matrix* worldMtx = m_moduleAccesser->getModelModule().getWorldMtxArray();
-        nw4r::g3d::ResMdl resMdl = m_moduleAccesser->getModelModule().getScnMdl()->m_resMdl;
-        if (m_2ndary2Controller->applyFeedback(scale, (int)worldMtx, resMdl, const_cast<Vec3f*>(pos)) == true) {
-            return true;
+    }
+}
+
+void soPhysicsModuleImpl::off2ndWind() {
+    set2ndWind(false);
+    unk44_10 = 1;
+}
+
+void soPhysicsModuleImpl::set2ndWeaponScale(float scale) {
+    ph2ndaryController* controller = m_2ndaryController;
+    if (controller != NULL) {
+        controller->m_weaponScale = scale;
+        return;
+    }
+    ph2ndary2Controller* controller2 = m_2ndary2Controller;
+    if (controller2 != NULL) {
+        controller2->m_controller[0]->m_weaponScale = scale;
+        controller2->m_controller[1]->m_weaponScale = scale;
+    }
+}
+
+void soPhysicsModuleImpl::set2ndCliffDir(float lr) {
+    bool left = lr == -1.0f;
+    ph2ndaryController* controller = m_2ndaryController;
+    if (controller != NULL) {
+        controller->unk56 = left;
+        return;
+    }
+    ph2ndary2Controller* controller2 = m_2ndary2Controller;
+    if (controller2 != NULL) {
+        controller2->m_controller[0]->unk56 = left;
+        controller2->m_controller[1]->unk56 = left;
+    }
+}
+
+void soPhysicsModuleImpl::sync2ndSavedPosition() {
+    ph2ndaryController* controller = m_2ndaryController;
+    if (controller != NULL) {
+        controller->unk0E = 1;
+    }
+}
+
+bool soPhysicsModuleImpl::isIK() {
+    if (unk30 != 0) {
+        for (int i = 0; i < m_ikHandles->size(); i++) {
+            if (isIK(i) == true) {
+                return true;
+            }
         }
     }
     return false;
 }
 
-void soPhysicsModuleImpl::setUpMtxIK() {
-    if (unk30 != NULL && isIK() == true) {
-        bool any = false;
-        for (int i = 0; i < m_ikHandles->size(); i++) {
-            fn_80098188(unk30, m_ikHandles->at(i).unk0, m_ikHandles->at(i).unk34);
-            if (isIK(i) == true) {
-                fn_80097C94(unk30, m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk4);
-                fn_80097E94(unk30, m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk1c);
-                unk30->setStressReferencePoint(m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk28);
-                if (*(float*)&m_ikHandles->at(i).unk10.unk0 != 0.0f ||
-                    *(float*)&m_ikHandles->at(i).unk10.unk4 != 0.0f ||
-                    *(float*)&m_ikHandles->at(i).unk18 != 0.0f) {
-                    unk30->setNormal(m_ikHandles->at(i).unk0, (f32*)&m_ikHandles->at(i).unk10);
+// HYPOTHESIS: setIK takes the IK weight (compared with and stored to unk34).
+void soPhysicsModuleImpl::setIK(int ikId, float value) {
+    if (unk30 != NULL) {
+        if (value != m_ikHandles->at(ikId).unk34) {
+            bool wasIK = isIK(ikId);
+            m_ikHandles->at(ikId).unk34 = value;
+            bool nowIK = isIK(ikId);
+            if (nowIK != wasIK) {
+                if (!nowIK) {
+                    soPhysicsIKHandle& h0 = m_ikHandles->at(ikId);
+                    soPhysicsIKHandle& h1 = m_ikHandles->at(ikId);
+                    soPhysicsIKHandle& h2 = m_ikHandles->at(ikId);
+                    *(float*)&h0.unk18 = 0.0f;
+                    *(float*)&h1.unk10.unk4 = 0.0f;
+                    *(float*)&h2.unk10.unk0 = 0.0f;
                 }
-                any = true;
+                if (unk30 != NULL) {
+                    unk30->setEnable(m_ikHandles->at(ikId).unk0, nowIK);
+                }
             }
         }
-        if (any == true) {
-            Matrix* worldMtx = m_moduleAccesser->getModelModule().getWorldMtxArray();
-            m_moduleAccesser->getModelModule().getScnMdl();
-            fn_800969E0(unk30, worldMtx);
-        }
     }
 }
 
-
-static inline void set2VectorValue(ph2ndaryController* controller, Vec3f first, Vec3f second) {
-    controller->set2Vector(&first, &second);
-}
-
-static inline void set2VectorValue2(ph2ndary2Controller* controller, Vec3f first, Vec3f second) {
-    set2VectorValue(controller->m_controller[0], first, second);
-}
-
-void soPhysicsModuleImpl::set2ndEndPos(const Vec3f* pos1, const Vec3f* pos2) {
-    if (m_2ndaryController != NULL) {
-        set2VectorValue(m_2ndaryController, *pos1, *pos2);
-    } else {
-        ph2ndary2Controller* controller = m_2ndary2Controller;
-        if (controller != NULL) {
-            set2VectorValue2(controller, *pos1, *pos2);
-            controller->m_controller[0]->unk57 = 9;
-            controller->m_controller[0]->unk41 = 9;
-            controller->m_controller[0]->m_active = 1;
-        }
+// HYPOTHESIS: three vectors, stored at +0x4, +0x1c and +0x28 of the IK handle.
+void soPhysicsModuleImpl::setIKTargetPos(int ikId, const Vec3f* pos, const Vec3f* pos2, const Vec3f* pos3) {
+    if (unk30 != NULL) {
+        *(Vec3f*)&m_ikHandles->at(ikId).unk4 = *pos;
+        *(Vec3f*)&m_ikHandles->at(ikId).unk1c = *pos2;
+        *(Vec3f*)&m_ikHandles->at(ikId).unk28 = *pos3;
     }
 }
 
-
-
-static inline void clear2ndLineInertia(ph2ndaryController* controller) {
-    for (int i = 0; i < controller->m_lines.getSize(); i++) {
-        nw4r::math::VEC3 zero(0.0f, 0.0f, 0.0f);
-        controller->m_lines[i]->unk1D8 = zero;
-    }
-    for (int i = 0; i < controller->m_lines.getSize(); i++) {
-        nw4r::math::VEC3 zero(0.0f, 0.0f, 0.0f);
-        controller->m_lines[i]->unk1C8 = zero;
+// HYPOTHESIS: the handle stores the normal as three floats at +0x10.
+void soPhysicsModuleImpl::setIKNormal(int ikId, const Vec3f* normal) {
+    if (unk30 != NULL) {
+        *(Vec3f*)&m_ikHandles->at(ikId).unk10 = *normal;
     }
 }
 
-static inline void set2ndLineInertiaInline2(ph2ndary2Controller* controller2, bool on) {
-    ph2ndaryController* controller = controller2->m_controller[0];
-    controller->unk64 = on;
-    if (on) {
-        clear2ndLineInertia(controller);
-    }
+const char* soPhysicsModuleImpl::getIKEndNodeName(int ikId, int index) {
+    soPhysicsIKNodeTable* table = static_cast<soPhysicsIKNodeTable*>(m_ikData);
+    return table[ikId].m_names[table[ikId].m_count - (index + 1)];
 }
 
-void soPhysicsModuleImpl::set2ndLineInertia(bool on) {
-    if (m_2ndaryController != NULL) {
-        ph2ndaryController* controller = m_2ndaryController;
-        controller->unk64 = on;
-        if (on) {
-            clear2ndLineInertia(controller);
-        }
-    } else if (m_2ndary2Controller != NULL) {
-        set2ndLineInertiaInline2(m_2ndary2Controller, on);
-    }
-}
-
-void soPhysicsModuleImpl::set2ndStatus(int status) {
-    ph2ndaryController* controller = m_2ndaryController;
-    if (controller != NULL) {
-        if (controller->m_active == 2 && (u8)status == 2) {
-            clear2ndLineInertia(controller);
-            fn_80091F28(controller);
-            if (controller->m_winding) {
-                controller->resetWinding();
-                controller->m_winding = 0;
-                controller->unk5D = 0;
-            }
-        }
-        controller->unk41 = status;
-    }
-}
-
-static inline void set2ndLineInertia1(ph2ndaryController* controller, float value) {
-    for (int i = 0; i < controller->m_lines.getSize(); i++) {
-        controller->m_lines[i]->unk1D4 = value;
-    }
-}
-
-static inline void set2ndLineInertia2(ph2ndaryController* controller, float value) {
-    for (int i = 0; i < controller->m_lines.getSize(); i++) {
-        controller->m_lines[i]->unk1E4 = value;
-    }
-}
-
-static inline void set2ndLineInertia3(ph2ndaryController* controller, float value) {
-    for (int i = 0; i < controller->m_lines.getSize(); i++) {
-        controller->m_lines[i]->unk1E8 = value;
-    }
-}
-
-static inline void set2ndLineInertia1Both(ph2ndary2Controller* controller2, float value) {    set2ndLineInertia1(controller2->m_controller[0], value);    set2ndLineInertia1(controller2->m_controller[1], value);}
-static inline void set2ndLineInertia2Both(ph2ndary2Controller* controller2, float value) {    set2ndLineInertia2(controller2->m_controller[0], value);    set2ndLineInertia2(controller2->m_controller[1], value);}static inline void set2ndLineInertia3Both(ph2ndary2Controller* controller2, float value) {    set2ndLineInertia3(controller2->m_controller[0], value);    set2ndLineInertia3(controller2->m_controller[1], value);}
-void soPhysicsModuleImpl::set2ndLineInertiaValue(float a, float b, float c) {
-    if (m_2ndaryController != NULL) {
-        set2ndLineInertia1(m_2ndaryController, a);
-        set2ndLineInertia2(m_2ndaryController, b);
-        set2ndLineInertia3(m_2ndaryController, c);
-    } else {
-        ph2ndary2Controller* controller2 = m_2ndary2Controller;
-        if (controller2 != NULL) {
-            set2ndLineInertia1Both(controller2, a);
-            set2ndLineInertia2Both(m_2ndary2Controller, b);
-            set2ndLineInertia3Both(m_2ndary2Controller, c);
-        }
-    }
-}
-
-void soStatusEventObserver::addObserver(short manageId, s8 priority) {
-    addObserverSub(manageId, this, priority);
-}
-
-static inline void setUpMtx2ndBoth(ph2ndary2Controller* controller, Matrix* worldMtx, nw4r::g3d::ScnMdl* scnMdl) {
-    if (controller->m_controller[0] != NULL) {
-        controller->m_controller[0]->unkE9 = 1;
-        if (controller->unk08[1]) {
-            controller->m_controller[0]->initNode(worldMtx, scnMdl->m_resMdl);
-            fn_80092250(controller->m_controller[0]);
-            fn_8008AD64(controller);
-            ph2ndaryController* first = controller->m_controller[0];
-            first->unk20 = lbl_27_data_DEC;
-            controller->unk08[1] = 0;
-        } else {
-            controller->m_controller[0]->calacCallBackTimingCFor2ndary((int)worldMtx, (int)scnMdl, 1, 0);
-        }
-    }
-    if (controller->m_controller[1] != NULL) {
-        controller->m_controller[1]->unkE9 = 1;
-        controller->m_controller[1]->calacCallBackTimingCFor2ndary((int)worldMtx, (int)scnMdl, 1, 0);
-    }
-}
-
-void soPhysicsModuleImpl::setUpMtx2ndBoth(bool reverse) {
-    if (m_2ndary2Controller != NULL && !unk44_80 &&
-        ((!reverse && is2ndBoth() == true) || (reverse == true && is2ndBothReverse() == true))) {
-        Matrix* worldMtx = m_moduleAccesser->getModelModule().getWorldMtxArray();
-        u32 nodes[200];
-        nw4r::g3d::ScnMdl* scnMdl = m_moduleAccesser->getModelModule().getScnMdl();
-        u32* lastNodes = nodes;
-        int count = m_2ndary2Controller->get2ndaryLastNode(lastNodes, scnMdl->m_resMdl);
-        m_moduleAccesser->getModelModule().setUpMtx(nodes, count);
-        ::setUpMtx2ndBoth(m_2ndary2Controller, worldMtx, m_moduleAccesser->getModelModule().getScnMdl());
-        m_moduleAccesser->getModelModule().setLockMtx(true);
-        unk44_80 = 1;
-    }
-}
-
-static inline void set2ndLineLength(ph2ndaryController* controller, int i, float length) {
-    // BYTES: both tests of unk55 are present, as in set2ndLineLength.
-    if (controller->unk55 == 0 && i == controller->m_lines.getSize() - 1) {
-        if (controller->unk55 != 0 && i != 0) {
-            controller->m_lines[i]->unk80 = length;
-        }
-    }
-}
-
-static inline void set2ndLineLengthBothAll(ph2ndary2Controller* controller, float length) {
-    int count = controller->m_controller[0]->m_lines.getSize();
-    for (int i = 0; i < count; ++i) {
-        set2ndLineLength(controller->m_controller[0], i, length);
-        set2ndLineLength(controller->m_controller[1], i, length);
-    }
-}
-
-void soPhysicsModuleImpl::set2ndLineLengthBothAll(float length) {
-    if (m_2ndary2Controller != NULL) {
-        ::set2ndLineLengthBothAll(m_2ndary2Controller, length);
-    }
-}
-
-void soPhysicsModuleImpl::set2ndPower(int index, Vec3f* pos) {
-    if (m_2ndaryController != NULL) {
-        nw4r::math::VEC3 power = *(nw4r::math::VEC3*)pos;
-        m_2ndaryController->setPower(index, &power);
-    } else {
-        ph2ndary2Controller* controller = m_2ndary2Controller;
-        if (controller != NULL) {
-            nw4r::math::VEC3 power = *(nw4r::math::VEC3*)pos;
-            controller->m_controller[0]->setPower(index, &power);
-        }
+void soPhysicsModuleImpl::setToeAngleLimit(int ikId, float limit) {
+    if (unk30 != NULL) {
+        unk30->setToeAngle(m_ikHandles->at(ikId).unk0, limit);
     }
 }
 
@@ -968,7 +958,7 @@ bool soPhysicsModuleImpl::notifyEventAnimCmd(acAnimCmd* acmd, soModuleAccesser*,
         set2nd(0);
         return true;
     case 3: {
-        soArrayContractibleTable<const acCmdArgConv> args = acmd->getArgList();
+        acCmdArgList args = acmd->getArgList();
         const acCmdArg& arg = acGetCmdArg(args, 0);
         if (arg.getArgType() == 1) {
             set2ndGravity(arg.getFloatData());
@@ -984,7 +974,7 @@ bool soPhysicsModuleImpl::notifyEventAnimCmd(acAnimCmd* acmd, soModuleAccesser*,
     case 5: {
         bool sleep = true;
         if (acmd->getArgNum() > 0) {
-            soArrayContractibleTable<const acCmdArgConv> args = acmd->getArgList();
+            acCmdArgList args = acmd->getArgList();
             const acCmdArg& arg = acGetCmdArg(args, 0);
             if (arg.getArgType() != 3) {
                 return true;
@@ -995,7 +985,7 @@ bool soPhysicsModuleImpl::notifyEventAnimCmd(acAnimCmd* acmd, soModuleAccesser*,
         return true;
     }
     case 6: {
-        soArrayContractibleTable<const acCmdArgConv> args = acmd->getArgList();
+        acCmdArgList args = acmd->getArgList();
         int status;
         if (acGetCmdArg(args, 0).getArgType() == 0) {
             status = acGetCmdArg(args, 0).getIntData();
@@ -1014,6 +1004,15 @@ bool soPhysicsModuleImpl::notifyEventAnimCmd(acAnimCmd* acmd, soModuleAccesser*,
     }
     return false;
 }
+
+bool soPhysicsModuleImpl::isObserv(char group) {
+    return group == 0x17;
+}
+
+void soPhysicsModuleImpl::set2ndSleep(bool sleep) {
+    m_2ndSleep = sleep;
+}
+
 void soPhysicsModuleImpl::notifyEventChangeStatus(int statusKind, int prevStatusKind, const soStatusData* statusData, soModuleAccesser* moduleAccesser) {
     set2ndGravity(1.0f);
     set2ndSleep(false);
@@ -1022,4 +1021,23 @@ void soPhysicsModuleImpl::notifyEventChangeStatus(int statusKind, int prevStatus
             unk30->resetToeAngle(m_ikHandles->at(index).unk0);
         }
     }
+}
+
+void soStatusEventObserver::addObserver(short manageId, s8 priority) {
+    addObserverSub(manageId, this, priority);
+}
+
+void soPhysicsModuleImpl::set2ndPreCollisionNode(int nodeId) {
+    m_2ndPreCollisionNode = nodeId;
+}
+
+void soPhysicsModuleImpl::set2ndDefault() {
+    set2nd(m_2ndDefault);
+}
+
+void soPhysicsModuleImpl::set2ndDefault(int on) {
+    m_2ndDefault = on;
+}
+
+void soStatusEventObserver::notifyEventChangeStatus(int, int, const soStatusData*, soModuleAccesser*) {
 }
