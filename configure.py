@@ -1816,7 +1816,7 @@ config.libs = [
             Object(Matching, "havok/hkEntityEntityBroadPhaseListener.cpp"),
             Object(Matching, "havok/hkWorldAgentUtil.cpp"),
             Object(Matching, "havok/hkWorldOperationQueue.cpp", extra_cflags=["-inline noauto"]),
-            Object(NonMatching, "havok/hkWorldOperationUtil.cpp"),
+            Object(Matching, "havok/hkWorldOperationUtil.cpp", extra_cflags=["-inline noauto"]),
             Object(Matching, "havok/hkBoxBoxAgent3.cpp", extra_cflags=["-Cpp_exceptions on"]),
             Object(Matching, "havok/hkAgent1nMachine.cpp", extra_cflags=["-Cpp_exceptions on"]),
             Object(Matching, "havok/hkAgentMachineUtil.cpp", extra_cflags=["-Cpp_exceptions on"]),

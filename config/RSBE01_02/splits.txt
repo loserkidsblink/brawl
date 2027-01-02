@@ -4585,6 +4585,8 @@ havok/hkWorldOperationQueue.cpp:
 
 havok/hkWorldOperationUtil.cpp:
 	.text       start:0x802F7E24 end:0x802FB244
+	.rodata     start:0x80414120 end:0x80414130
+	.sdata2     start:0x805A4540 end:0x805A4550
 
 havok/hkBoxBoxAgent3.cpp:
 	extab       start:0x8000865C end:0x80008684
