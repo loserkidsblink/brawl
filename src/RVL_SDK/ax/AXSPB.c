@@ -73,55 +73,27 @@ void DCFlushRange(void* addr, u32 nBytes);
 #define DEPOP_MIN (-20)
 #define DEPOP_MAX 20
 
-extern AXSTUDIO lbl_804E89E0;
-#define __AXStudio lbl_804E89E0
-extern s32 lbl_805A0AD8;
-#define __AXSpbAux3 lbl_805A0AD8
-extern s32 lbl_805A0ADC;
-#define __AXSpbAux2 lbl_805A0ADC
-extern s32 lbl_805A0AE0;
-#define __AXSpbAux1 lbl_805A0AE0
-extern s32 lbl_805A0AE4;
-#define __AXSpbAux0 lbl_805A0AE4
-extern s32 lbl_805A0AE8;
-#define __AXSpbMain3 lbl_805A0AE8
-extern s32 lbl_805A0AEC;
-#define __AXSpbMain2 lbl_805A0AEC
-extern s32 lbl_805A0AF0;
-#define __AXSpbMain1 lbl_805A0AF0
-extern s32 lbl_805A0AF4;
-#define __AXSpbMain0 lbl_805A0AF4
-extern s32 lbl_805A0AF8;
-#define __AXSpbACS lbl_805A0AF8
-extern s32 lbl_805A0AFC;
-#define __AXSpbACR lbl_805A0AFC
-extern s32 lbl_805A0B00;
-#define __AXSpbACL lbl_805A0B00
-extern s32 lbl_805A0B04;
-#define __AXSpbABS lbl_805A0B04
-extern s32 lbl_805A0B08;
-#define __AXSpbABR lbl_805A0B08
-extern s32 lbl_805A0B0C;
-#define __AXSpbABL lbl_805A0B0C
-extern s32 lbl_805A0B10;
-#define __AXSpbAAS lbl_805A0B10
-extern s32 lbl_805A0B14;
-#define __AXSpbAAR lbl_805A0B14
-extern s32 lbl_805A0B18;
-#define __AXSpbAAL lbl_805A0B18
-extern s32 lbl_805A0B1C;
-#define __AXSpbAS lbl_805A0B1C
-extern s32 lbl_805A0B20;
-#define __AXSpbAR lbl_805A0B20
-extern s32 lbl_805A0B24;
-#define __AXSpbAL lbl_805A0B24
-
-
-
-
-
-
-
+AXSTUDIO __AXStudio;
+s32 __AXSpbAL;
+s32 __AXSpbAR;
+s32 __AXSpbAS;
+s32 __AXSpbAAL;
+s32 __AXSpbAAR;
+s32 __AXSpbAAS;
+s32 __AXSpbABL;
+s32 __AXSpbABR;
+s32 __AXSpbABS;
+s32 __AXSpbACL;
+s32 __AXSpbACR;
+s32 __AXSpbACS;
+s32 __AXSpbMain0;
+s32 __AXSpbMain1;
+s32 __AXSpbMain2;
+s32 __AXSpbMain3;
+s32 __AXSpbAux0;
+s32 __AXSpbAux1;
+s32 __AXSpbAux2;
+s32 __AXSpbAux3;
 
 AXSTUDIO* __AXGetStudio(void) {
     return &__AXStudio;
@@ -270,7 +242,7 @@ typedef struct _AXITD {
     u8 UNK_0x0[0x40];
 } AXITD;
 
-// TODO: clean up - the AXVPB statics are referenced through their symbol-map names (lbl_*) instead of real static variables
+// The voice counters and buffers are defined in AXVPB.c.
 extern AXPB* __AXPB;
 extern AXITD* __AXITD;
 extern s32 __AXMaxVoices;

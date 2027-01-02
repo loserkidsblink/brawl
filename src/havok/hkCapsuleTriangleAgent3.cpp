@@ -35,9 +35,6 @@ void hkCollideCapsuleUtilCapsVsTri(const hkVector4* capsAPoints, hkReal capsARad
                                    hkReal triBRadius, const hkCollideTriangleUtil::PointTriangleDistanceCache& cache,
                                    hkReal collisionTolerance, int searchManifold, hkContactPoint* points);
 
-// The timer names sit outside the unit's own string pool.
-extern "C" const char lbl_80414140[]; // "TtCapsTri3" "Et"
-
 // The capsule (A) and triangle (B) in world space and the contacts between them (points[0] for the capsule's axis,
 // points[1] / points[2] for its ends when searchManifold is set), without a distance limit.
 // TODO: clean up -- the aligned dummy stands in for Havok's aligned vector locals (copy propagation off).
@@ -153,7 +150,7 @@ void hkCapsuleTriangleAgent3::destroy(hkAgentEntry* entry, void* agentData, hkCo
 // separating normal and is the pair's representative potential contact.
 void* hkCapsuleTriangleAgent3::process(const hkAgent3ProcessInput& input, hkAgentEntry* entry, void* agentData,
                                        hkVector4* separatingNormal, hkProcessCollisionOutput& output) {
-    HK_MONITOR_TIMER_COMMAND(lbl_80414140);
+    HK_TIMER_BEGIN("CapsTri3");
     hkCapsuleTriangleAgent3Data* data = (hkCapsuleTriangleAgent3Data*)agentData;
     int numPoints = 0;
     hkContactPoint points[3];
@@ -217,6 +214,6 @@ void* hkCapsuleTriangleAgent3::process(const hkAgent3ProcessInput& input, hkAgen
         data->m_contactPointId[i] = id;
     }
     entry->m_numContactPoints = numPoints;
-    HK_MONITOR_TIMER_COMMAND(lbl_80414140 + 0xb);
+    HK_TIMER_END();
     return hkAddByteOffset(agentData, sizeof(hkCapsuleTriangleAgent3Data));
 }

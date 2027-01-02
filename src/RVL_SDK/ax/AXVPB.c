@@ -5,12 +5,13 @@ typedef struct _AXITD {
     u8 UNK_0x0[0x40];
 } AXITD;
 
-extern AXPB* __AXPB;
-extern AXITD* __AXITD;
-extern AXVPB* __AXVPB;
-extern s32 __AXMaxVoices;
-extern u32 __AXRecDspCycles;
-extern u32 __AXMaxDspCycles;
+u32 __AXMaxDspCycles;
+u32 __AXRecDspCycles;
+s32 __AXNumVoices;
+s32 __AXMaxVoices;
+AXVPB* __AXVPB;
+AXITD* __AXITD;
+AXPB* __AXPB;
 
 #define AX_VOICE_MAX 96
 #define ADDRHI(x) (((u32)x) >> 16 & 0xFFFF)
