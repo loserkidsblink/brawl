@@ -1,3 +1,6 @@
+// The article vector in checkEstablishSub emits its destructor, accessors and base methods at 0x7AB10.
+// The module initializer at 0x7B320 precedes the six adjustor thunks at 0x7B35C.
+#define SO_ARRAY_VECTOR_NATIVE
 #define SO_TEMPLATE_WEAK_775AC
 #define SO_NULLABLE_INTERFACE_BASE
 #define SO_ANIM_CMD_MODULE_IMPL_UNIT
@@ -22,61 +25,6 @@
 #include <so/transition/so_transition_module_impl.h>
 #include <so/turn/so_turn_module.h>
 #include <types.h>
-
-// BYTES: the adjacent vector units own the accessors and adjustment thunks. Keep their virtual
-// methods external while inlining construction and size in checkEstablishSub.
-template <>
-class soArrayVectorAbstract<soArticle*> : public soArray<soArticle*>, public soArrayVectorCalcInterface {
-    typedef soArticle* T;
-
-public:
-    virtual bool isNull() const;
-    virtual T& at(s32 index);
-    virtual const T& at(s32 index) const;
-    virtual ~soArrayVectorAbstract() { }
-    virtual void shift();
-    virtual void pop();
-    virtual void clear();
-    virtual void unshift(const T& newElement);
-    virtual void push(const T& newElement);
-    virtual void insert(s32 index, const T& newElement);
-    virtual void erase(s32 index);
-    virtual s32 capacity() const = 0;
-
-    virtual void set(s32 start, const T& elm, s32 count);
-    virtual T& atFastAbstractSub(s32 index) const = 0;
-    virtual void substitution(s32 subIndex, s32 targetIndex);
-    virtual T& getArrayValueConst(s32) = 0;
-    virtual s32 getTopIndex() const = 0;
-    virtual s32 getLastIndex() const = 0;
-    virtual void setSize(s32) = 0;
-};
-
-template <>
-class soArrayVector<soArticle*, 24> : public soArrayVectorAbstract<soArticle*> {
-    s32 m_topIndex : sizeof(bit_width<24>) + 1;
-    s32 m_lastIndex : sizeof(bit_width<24>) + 1;
-    s32 m_size : sizeof(bit_width<24>) + 1;
-    u32 m_isFull : 1;
-    soArticle* m_elements[24];
-
-public:
-    virtual s32 capacity() const;
-    soArrayVector() : m_topIndex(0), m_lastIndex(0), m_size(0), m_isFull(false) { }
-    virtual s32 size() const { return m_size; }
-    virtual ~soArrayVector();
-
-    virtual bool isFull() const;
-    virtual soArticle*& atFastAbstractSub(s32 index) const;
-    virtual soArticle*& getArrayValueConst(s32 index);
-    virtual s32 getTopIndex() const;
-    virtual s32 getLastIndex() const;
-    virtual void setSize(s32 size);
-    virtual void setTopIndex(s32 topIndex);
-    virtual void setLastIndex(s32 lastIndex);
-    virtual void onFull();
-    virtual void offFull();
-};
 
 static_assert(sizeof(soArrayVectorAbstract<soArticle*>) == 0x8, "Article vector base size");
 static_assert(sizeof(soArrayVector<soArticle*, 24>) == 0x6C, "Article vector size");
@@ -853,3 +801,5 @@ bool soArticle::isConstraint(bool) {
 soGeneralTermDisideModuleImpl::~soGeneralTermDisideModuleImpl() { }
 
 inline soArrayVector<soArticle*, 24>::~soArrayVector() { }
+
+soGeneralTermDisideModuleImpl lbl_27_bss_170;

@@ -445,32 +445,11 @@ mo_melee/sora_melee/so/so_transition_term_copy.cpp:
 	.text       start:0x00077588 end:0x000775AC
 
 mo_melee/sora_melee/so/so_template_weak_775AC.cpp:
-	.text       start:0x000775AC end:0x0007AB10
-	.rodata     start:0x00000A18 end:0x00000B70
-	.data       start:0x00008F10 end:0x000090D0
-
-mo_melee/sora_melee/so/so_array_vector_destructor_soArticle_24.cpp:
-	.text       start:0x0007AB10 end:0x0007AB50
-
-mo_melee/sora_melee/so/so_array_vector_accessors_soArticle_24.cpp:
-	.text       start:0x0007AB50 end:0x0007AC18
-
-mo_melee/sora_melee/so/so_array_vector_abstract_ptr_soArticle.cpp:
-	.text       start:0x0007AC18 end:0x0007B2EC
-
-mo_melee/sora_melee/so/so_array_base_soArrayFixed_P9soArticle_7B2EC.cpp:
-	.text       start:0x0007B2EC end:0x0007B320
-
-mo_melee/sora_melee/so/so_general_term_diside_module_sinit_7B320.cpp:
-	.text       start:0x0007B320 end:0x0007B35C
+	.text       start:0x000775AC end:0x0007B38C
 	.ctors      start:0x00000018 end:0x0000001C
+	.rodata     start:0x00000A18 end:0x00000B70
+	.data       start:0x00008F10 end:0x000092C8
 	.bss        start:0x00000160 end:0x00000178
-
-mo_melee/sora_melee/so/so_array_vector_thunks_P9soArticle_24.cpp:
-	.text       start:0x0007B35C end:0x0007B384
-
-mo_melee/sora_melee/so/so_array_base_soArrayVectorAbstract_P9soArticle_7B384.cpp:
-	.text       start:0x0007B384 end:0x0007B38C
 
 mo_melee/sora_melee/so/transition/so_general_term_cache.cpp:
 	.text       start:0x0007B38C end:0x0007B610
