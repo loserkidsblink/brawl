@@ -1,11 +1,6 @@
 #include <ft/ft_value_accesser.h>
 #include <types.h>
 
-// Placeholder translation-unit functions (names come from the module map; bodies match the target assembly).
-extern "C" {
-
-} // extern "C"
-
 extern int g_soValueVariation;
 
 ftValueAccesser::ftValueAccesser() : soValueAccesser(0) { }
@@ -23,6 +18,10 @@ ftValueAccesser::ftValueAccesser() : soValueAccesser(0) { }
 #include <ft/ft_common_data_accesser.h>
 #include <ft/ft_util.h>
 #include <ft/ft_info.h>
+#include <ft/ft_extend_param_accesser.h>
+#include <ip/ip_human.h>
+#include <mt/mt_prng.h>
+#include <ft/ft_combo_module_impl.h>
 #include <math.h>
 
 // HYPOTHESIS: one row per item throw motion (motion kind - 0xFE), read by ftValueAccesser for
@@ -49,75 +48,8 @@ static inline ftSwingItemMotionRate* getSwingItemMotionRates() {
     return reinterpret_cast<ftSwingItemMotionRate* const*>(g_ftCommonData.dataCommon->unk20)[1];
 }
 
-// TODO: clean up, give variables real names
-namespace jj_149E5C {
-enum ftKind {
-    ftKind_None = -1
-};
-
-class ftExtendParamAccesser;
-extern "C" ftExtendParamAccesser* getAccesser__21ftExtendParamAccesserF6ftKind(ftKind kind);
-
-class ftExtendParamAccesser {
-public:
-    static ftExtendParamAccesser* getAccesser(ftKind kind) { return getAccesser__21ftExtendParamAccesserF6ftKind(kind); }
-};
-
-class Fighter {
-    unsigned char padding[0x3C];
-
-public:
-    virtual void unused0();
-    virtual void unused1();
-    virtual void unused2();
-    virtual void unused3();
-    virtual void unused4();
-    virtual void unused5();
-    virtual void unused6();
-    virtual void unused7();
-    virtual void unused8();
-    virtual void unused9();
-    virtual void unused10();
-    virtual void unused11();
-    virtual void unused12();
-    virtual void unused13();
-    virtual void unused14();
-    virtual void unused15();
-    virtual void unused16();
-    virtual void unused17();
-    virtual void unused18();
-    virtual void unused19();
-    virtual void unused20();
-    virtual void unused21();
-    virtual void unused22();
-    virtual void unused23();
-    virtual void unused24();
-    virtual void unused25();
-    virtual void unused26();
-    virtual void unused27();
-    virtual void unused28();
-    virtual void unused29();
-    virtual void unused30();
-    virtual void unused31();
-    virtual void unused32();
-    virtual void unused33();
-    virtual void unused34();
-    virtual void unused35();
-    virtual void unused36();
-    virtual void unused37();
-    virtual void unused38();
-    virtual void unused39();
-    virtual ftKind getKind();
-};
-
-struct ModuleAccessor {
-    unsigned char padding[8];
-    Fighter* fighter;
-};
-
-extern "C" ftExtendParamAccesser* fn_27_149E5C(void*, ModuleAccessor accessor) {
-    return ftExtendParamAccesser::getAccesser(accessor.fighter->getKind());
-}
+soParamAccesser* ftValueAccesser::getExtendParamAccesser(const soModuleAccesser* moduleAccesser) {
+    return ftExtendParamAccesser::getAccesser((ftKind)moduleAccesser->getStageObject().soGetSubKind());
 }
 
 // The length of a 2D speed (the squared length is the fabs-guarded rsqrtf idiom of Vec2f::length).
@@ -280,139 +212,52 @@ float ftValueAccesser::getVariableFloatCore(const soModuleAccesser& moduleAccess
     return 0.0f;
 }
 
-// TODO: clean up, give variables real names
-namespace jj_14A8B8 {
-class Obj {
-public:
-    virtual int s0();
-    virtual int s1();
-    virtual int s2();
-    virtual int s3();
-    virtual int s4(int a);
-    virtual int s5();
-    virtual int s6();
-    virtual int s7();
-    virtual int s8();
-    virtual float s9();
-    virtual int s10();
-    virtual int s11();
-    virtual int s12();
-    virtual int s13();
-    virtual int s14();
-    virtual int s15();
-    virtual int s16(int a);
-    virtual int s17();
-    virtual int s18();
-    virtual int s19();
-    virtual int s20();
-    virtual int s21();
-    virtual int s22();
-    virtual int s23();
-    virtual int s24();
-    virtual int s25();
-    virtual int s26();
-    virtual int s27();
-    virtual int s28();
-    virtual int s29();
-    virtual int s30();
-    virtual int s31();
-    virtual int s32();
-    virtual int s33();
-    virtual int s34();
-    virtual int s35();
-    virtual int s36();
-    virtual int s37();
-    virtual int s38();
-    virtual int s39(int a);
-    virtual int s40(int a);
-};
-
-class IpHuman;
-extern "C" unsigned int isWinPoseIndicate__7IpHumanCFv(const IpHuman* self);
-extern "C" int getWinPose__7IpHumanCFv(const IpHuman* self);
-
-class IpHuman {
-public:
-    unsigned int isWinPoseIndicate() const { return isWinPoseIndicate__7IpHumanCFv(this); }
-    int getWinPose() const { return getWinPose__7IpHumanCFv(this); }
-};
-
-struct OwnerRec {
-    int f0;
-    void* f4;
-};
-
-class ftManager;
-extern "C" OwnerRec* getOwner__9ftManagerCFi(const ftManager* self, int id);
-
-class ftManager {
-public:
-    OwnerRec* getOwner(int id) { return getOwner__9ftManagerCFi(this, id); }
-};
-
-extern "C" ftManager* g_ftManager;
-extern "C" char __RTTI__7IpHuman[];
-extern "C" char __RTTI__5Input[];
-
-extern "C" {
-int getVariableIntCore__15soValueAccesserFP16soModuleAccesserUlUl(void);
-int getItemWaitMotion__6ftUtilFPC16soModuleAccesser(void* self);
-int getItemSquatWaitMotion__6ftUtilFPC16soModuleAccesser(void* self);
-unsigned int isOperationCpu__7ftOwnerFv(void);
-int getTeam__7ftOwnerFv(void);
-void* __dynamic_cast(void*, long, const void*, const void*, long);
-}
-extern "C" int randi__Fl(long n);
-static inline int randi(long n) { return randi__Fl(n); }
-
-static inline void* subOf(void* self) { return *(void**)((char*)self + 0xd8); }
-static inline Obj* objAt(void* p, int off) { return *(Obj**)((char*)p + off); }
-
-extern "C" int fn_27_14A8B8(void* a, void* self, int id) {
-    if (id <= 0x5207) {
-        return getVariableIntCore__15soValueAccesserFP16soModuleAccesserUlUl();
+int ftValueAccesser::getVariableIntCore(soModuleAccesser* moduleAccesser, u32 kind, u32 index) {
+    s32 id = kind;
+    if (id <= 20999) {
+        return soValueAccesser::getVariableIntCore(moduleAccesser, kind, index);
     }
     switch (id) {
-    case 0x5209:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s23();
-    case 0x520B:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s27();
-    case 0x520D:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s29();
-    case 0x520F:
-        return (signed char)objAt(subOf(self), 0x5c)->s24();
-    case 0x520A:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s25();
-    case 0x520C:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s28();
-    case 0x520E:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s31();
-    case 0x5210:
-        return (signed char)objAt(subOf(self), 0x5c)->s26();
-    case 0x5208:
-        return objAt(subOf(self), 0x8c)->s5();
-    case 0x5211:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s39(0);
-    case 0x5212:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s40(0);
-    case 0x5213:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s39(1);
-    case 0x5214:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s40(1);
-    case 0x5215:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s39(2);
-    case 0x5216:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s40(2);
-    case 0x5217:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s39(3);
-    case 0x5218:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s40(3);
-    case 0x5219:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s39(4);
-    case 0x521A:
-        return (unsigned char)objAt(subOf(self), 0x5c)->s40(4);
-    case 0x521E:
-        switch (objAt(subOf(self), 0xa8)->s16(0)) {
+    case Var_Int_Controller_Flick_X:
+        return moduleAccesser->getControllerModule().getFlickX();
+    case Var_Int_Controller_Flick_No_Reset_X:
+        return moduleAccesser->getControllerModule().getFlickNoResetX();
+    case Var_Int_Controller_Flick_After_X:
+        return moduleAccesser->getControllerModule().getFlickAfterX();
+    case Var_Int_Controller_Flick_X_Dir:
+        return moduleAccesser->getControllerModule().getFlickXDir();
+    case Var_Int_Controller_Flick_Y:
+        return moduleAccesser->getControllerModule().getFlickY();
+    case Var_Int_Controller_Flick_No_Reset_Y:
+        return moduleAccesser->getControllerModule().getFlickNoResetY();
+    case Var_Int_Controller_Flick_After_Y:
+        return moduleAccesser->getControllerModule().getFlickAfterY();
+    case Var_Int_Controller_Flick_Y_Dir:
+        return moduleAccesser->getControllerModule().getFlickYDir();
+    case Var_Int_Combo_Count:
+        return static_cast<soComboModule*>(moduleAccesser->m_enumerationStart->m_comboModule)->getCount();
+    case Var_Int_Controller_Trigger_1_Count:
+        return moduleAccesser->getControllerModule().getTriggerCount(0);
+    case Var_Int_Controller_Trigger_1_Count_Prev:
+        return moduleAccesser->getControllerModule().getTriggerCountPrev(0);
+    case Var_Int_Controller_Trigger_2_Count:
+        return moduleAccesser->getControllerModule().getTriggerCount(1);
+    case Var_Int_Controller_Trigger_2_Count_Prev:
+        return moduleAccesser->getControllerModule().getTriggerCountPrev(1);
+    case Var_Int_Controller_Trigger_3_Count:
+        return moduleAccesser->getControllerModule().getTriggerCount(2);
+    case Var_Int_Controller_Trigger_3_Count_Prev:
+        return moduleAccesser->getControllerModule().getTriggerCountPrev(2);
+    case Var_Int_Controller_Trigger_4_Count:
+        return moduleAccesser->getControllerModule().getTriggerCount(3);
+    case Var_Int_Controller_Trigger_4_Count_Prev:
+        return moduleAccesser->getControllerModule().getTriggerCountPrev(3);
+    case Var_Int_Controller_Trigger_5_Count:
+        return moduleAccesser->getControllerModule().getTriggerCount(4);
+    case Var_Int_Controller_Trigger_5_Count_Prev:
+        return moduleAccesser->getControllerModule().getTriggerCountPrev(4);
+    case Var_Int_Item_Swing_1_Motion_Kind:
+        switch (moduleAccesser->getItemManageModule().getHaveItemKind(0)) {
         case 0x4:  return 0x121;
         case 0x21: return 0x128;
         case 0x3a: return 0x133;
@@ -420,8 +265,8 @@ extern "C" int fn_27_14A8B8(void* a, void* self, int id) {
         case 0x1f: return 0x12c;
         default:   return 0x121;
         }
-    case 0x521F:
-        switch (objAt(subOf(self), 0xa8)->s16(0)) {
+    case Var_Int_Item_Swing_3_Motion_Kind:
+        switch (moduleAccesser->getItemManageModule().getHaveItemKind(0)) {
         case 0x4:  return 0x122;
         case 0x21: return 0x129;
         case 0x3a: return 0x134;
@@ -429,8 +274,8 @@ extern "C" int fn_27_14A8B8(void* a, void* self, int id) {
         case 0x1f: return 0x12d;
         default:   return 0x122;
         }
-    case 0x5220:
-        switch (objAt(subOf(self), 0xa8)->s16(0)) {
+    case Var_Int_Item_Swing_4_Motion_Kind:
+        switch (moduleAccesser->getItemManageModule().getHaveItemKind(0)) {
         case 0x4:  return 0x124;
         case 0x21: return 0x12a;
         case 0x3a: return 0x136;
@@ -438,8 +283,8 @@ extern "C" int fn_27_14A8B8(void* a, void* self, int id) {
         case 0x1f: return 0x12f;
         default:   return 0x124;
         }
-    case 0x5221:
-        switch (objAt(subOf(self), 0xa8)->s16(0)) {
+    case Var_Int_Item_Swing_Dash_Motion_Kind:
+        switch (moduleAccesser->getItemManageModule().getHaveItemKind(0)) {
         case 0x4:  return 0x127;
         case 0x21: return 0x12b;
         case 0x3a: return 0x139;
@@ -447,79 +292,70 @@ extern "C" int fn_27_14A8B8(void* a, void* self, int id) {
         case 0x1f: return 0x132;
         default:   return 0x127;
         }
-    case 0x521B: {
-        Obj* c = objAt(subOf(self), 0x0c);
-        if (1.0f == c->s9()) {
-            int r = (signed char)objAt(subOf(self), 0x5c)->s24();
+    case Var_Int_Controller_Flick_X_Lr: {
+        if (1.0f == moduleAccesser->getPostureModule().getLr()) {
+            int r = moduleAccesser->getControllerModule().getFlickXDir();
             if (r > 0) {
-                return (unsigned char)objAt(subOf(self), 0x5c)->s23();
+                return moduleAccesser->getControllerModule().getFlickX();
             }
-            goto fallback_521b;
-        }
-        int r = (signed char)objAt(subOf(self), 0x5c)->s24();
-        if (r < 0) {
-            return (unsigned char)objAt(subOf(self), 0x5c)->s23();
-        }
-    fallback_521b:
-        return 0xfe;
-    }
-    case 0x521C: {
-        Obj* c = objAt(subOf(self), 0x0c);
-        if (1.0f == c->s9()) {
-            int r = (signed char)objAt(subOf(self), 0x5c)->s24();
+        } else {
+            int r = moduleAccesser->getControllerModule().getFlickXDir();
             if (r < 0) {
-                return (unsigned char)objAt(subOf(self), 0x5c)->s23();
+                return moduleAccesser->getControllerModule().getFlickX();
             }
-            goto fallback_521c;
         }
-        int r = (signed char)objAt(subOf(self), 0x5c)->s24();
-        if (r > 0) {
-            return (unsigned char)objAt(subOf(self), 0x5c)->s23();
-        }
-    fallback_521c:
         return 0xfe;
     }
-    case 0x521D: {
-        Obj* c = objAt(subOf(self), 0x0c);
-        if (1.0f == c->s9()) {
-            int r = (signed char)objAt(subOf(self), 0x5c)->s30();
+    case Var_Int_Controller_Flick_X_Lr_Rv: {
+        if (1.0f == moduleAccesser->getPostureModule().getLr()) {
+            int r = moduleAccesser->getControllerModule().getFlickXDir();
             if (r < 0) {
-                return (unsigned char)objAt(subOf(self), 0x5c)->s29();
+                return moduleAccesser->getControllerModule().getFlickX();
             }
-            goto fallback_521d;
+        } else {
+            int r = moduleAccesser->getControllerModule().getFlickXDir();
+            if (r > 0) {
+                return moduleAccesser->getControllerModule().getFlickX();
+            }
         }
-        int r = (signed char)objAt(subOf(self), 0x5c)->s30();
-        if (r > 0) {
-            return (unsigned char)objAt(subOf(self), 0x5c)->s29();
-        }
-    fallback_521d:
         return 0xfe;
     }
-    case 0x5222:
-        return getItemWaitMotion__6ftUtilFPC16soModuleAccesser(self);
-    case 0x5223:
-        return getItemSquatWaitMotion__6ftUtilFPC16soModuleAccesser(self);
-    case 0x5224: {
-        int r = objAt(subOf(self), 0x64)->s4(0x10000000);
-        IpHuman* h = (IpHuman*)__dynamic_cast(g_ftManager->getOwner(r)->f4, 4, __RTTI__7IpHuman, __RTTI__5Input, 1);
-        if (h->isWinPoseIndicate() == 1U) {
-            return h->getWinPose() - 1;
+    case Var_Int_Controller_Flick_After_X_Lr_Rv: {
+        if (1.0f == moduleAccesser->getPostureModule().getLr()) {
+            int r = moduleAccesser->getControllerModule().getFlickAfterXDir();
+            if (r < 0) {
+                return moduleAccesser->getControllerModule().getFlickAfterX();
+            }
+        } else {
+            int r = moduleAccesser->getControllerModule().getFlickAfterXDir();
+            if (r > 0) {
+                return moduleAccesser->getControllerModule().getFlickAfterX();
+            }
+        }
+        return 0xfe;
+    }
+    case Var_Int_Item_Wait_Motion_Kind:
+        return ftUtil::getItemWaitMotion(moduleAccesser);
+    case Var_Int_Item_Squat_Wait_Motion_Kind:
+        return ftUtil::getItemSquatWaitMotion(moduleAccesser);
+    case Var_Int_Win_Pose_Kind: {
+        int entryId = moduleAccesser->getWorkManageModule().getInt(0x10000000);
+        IpHuman& human = dynamic_cast<IpHuman&>(*static_cast<Input*>(g_ftManager->getOwner(entryId)->m_input));
+        if (human.isWinPoseIndicate() == 1U) {
+            return human.getWinPose() - 1;
         }
         return randi(3);
     }
-    case 0x5225: {
-        int r = objAt(subOf(self), 0x64)->s4(0x10000000);
-        g_ftManager->getOwner(r);
-        if (isOperationCpu__7ftOwnerFv() == 1U) {
+    case Var_Int_Player_Color_Kind: {
+        int entryId = moduleAccesser->getWorkManageModule().getInt(0x10000000);
+        if (g_ftManager->getOwner(entryId)->isOperationCpu() == 1U) {
             return 4;
         }
-        g_ftManager->getOwner(r);
-        return getTeam__7ftOwnerFv();
+        return g_ftManager->getOwner(entryId)->getTeam();
     }
     default:
         return 0;
     }
-}
 }
 
 extern ftInfo g_ftInfo;

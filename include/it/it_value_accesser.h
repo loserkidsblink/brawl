@@ -174,7 +174,7 @@ public:
 
     itValueAccesser();
 
-    virtual itExtendParamAccesser* getExtendParamAccesser(soModuleAccesser* moduleAccesser);
+    virtual itExtendParamAccesser* getExtendParamAccesser(const soModuleAccesser* moduleAccesser);
     virtual ~itValueAccesser();
     virtual float getConstantFloatCore(soModuleAccesser* moduleAccesser, u32, u32);
     virtual int getConstantIntCore(soModuleAccesser* moduleAccesser, u32, u32);

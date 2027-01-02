@@ -186,7 +186,7 @@ static emValueAccesser s_emValueAccesser;
 
 emValueAccesser::emValueAccesser() : soValueAccesser(1) { }
 
-soParamAccesser* emValueAccesser::getExtendParamAccesser(soModuleAccesser* moduleAccesser) {
+soParamAccesser* emValueAccesser::getExtendParamAccesser(const soModuleAccesser* moduleAccesser) {
     return emExtendParamAccesser::getAccesser(moduleAccesser->getStageObject().soGetSubKind());
 }
 

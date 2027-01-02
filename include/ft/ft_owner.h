@@ -131,6 +131,7 @@ struct ftOwnerData {
 static_assert(sizeof(ftOwnerData) == 0xd44, "Class is wrong size!");
 
 class ftOwner {
+    friend class ftValueAccesser; // Reads the input for the fighter's win pose.
 #ifdef FT_FIGHTER_FIELDS
     friend class Fighter; // Fighter::onStart clears the attack pattern log of the owner data
 #endif

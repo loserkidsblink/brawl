@@ -5,7 +5,7 @@
 class wnValueAccesser : public soValueAccesser {
 public:
     wnValueAccesser();
-    virtual soParamAccesser* getExtendParamAccesser(soModuleAccesser* moduleAccesser);
+    virtual soParamAccesser* getExtendParamAccesser(const soModuleAccesser* moduleAccesser);
     virtual ~wnValueAccesser();
     virtual float getVariableFloatCore(const soModuleAccesser& moduleAccesser, u32, u32 = 0);
     virtual int getVariableIntCore(soModuleAccesser* moduleAccesser, u32, u32 = 0);

@@ -658,7 +658,7 @@ public:
 
     ftValueAccesser();
 
-    virtual soParamAccesser* getExtendParamAccesser(soModuleAccesser* moduleAccesser);
+    virtual soParamAccesser* getExtendParamAccesser(const soModuleAccesser* moduleAccesser);
     virtual ~ftValueAccesser();
     virtual float getConstantFloatCore(soModuleAccesser* moduleAccesser, u32, u32);
     virtual int getConstantIntCore(soModuleAccesser* moduleAccesser, u32, u32);

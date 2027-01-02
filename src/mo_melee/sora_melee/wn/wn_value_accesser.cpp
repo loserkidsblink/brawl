@@ -8,7 +8,7 @@ wnValueAccesser::wnValueAccesser() : soValueAccesser(2) {}
 
 wnValueAccesser::~wnValueAccesser() { }
 
-soParamAccesser* wnValueAccesser::getExtendParamAccesser(soModuleAccesser* moduleAccesser) {
+soParamAccesser* wnValueAccesser::getExtendParamAccesser(const soModuleAccesser* moduleAccesser) {
     return static_cast<soParamAccesser*>(moduleAccesser->getWorkManageModule().getParamAccesser());
 }
 

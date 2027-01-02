@@ -182,7 +182,7 @@ public:
     soValueAccesser(int variation);
     int m_variation;
 
-    virtual soParamAccesser* getExtendParamAccesser(soModuleAccesser* moduleAccesser) = 0;
+    virtual soParamAccesser* getExtendParamAccesser(const soModuleAccesser* moduleAccesser) = 0;
     virtual ~soValueAccesser();
     // The accesser is a const reference: the weapon and item overrides load through it ahead of their own stores.
     virtual float getVariableFloatCore(const soModuleAccesser& moduleAccesser, u32, u32 = 0);

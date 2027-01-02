@@ -23,7 +23,7 @@ extern itExtendParamAccesser g_itExtendParamAccesser;
 
 itValueAccesser::itValueAccesser() : soValueAccesser(4) { }
 
-itExtendParamAccesser* itValueAccesser::getExtendParamAccesser(soModuleAccesser* moduleAccesser) {
+itExtendParamAccesser* itValueAccesser::getExtendParamAccesser(const soModuleAccesser* moduleAccesser) {
     return &g_itExtendParamAccesser;
 }
 
