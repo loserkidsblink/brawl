@@ -15,6 +15,7 @@
 #include <gf/gf_error_manager.h>
 #include <gf/gf_file_io.h>
 #include <gf/gf_file_io_manager.h>
+#include <gf/gf_heap_layout.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_homemenu.h>
 #include <gf/gf_module.h>
@@ -60,7 +61,6 @@ extern "C" {
 void AXQuit();
 void srand(unsigned int seed);
 void fn_8020A37C();
-void fn_800244C4(const void* heapInfos);
 void fn_8002FDF4();
 void fn_800367C8();
 void fn_80036C5C(gfHomeMenu* homeMenu);
@@ -72,9 +72,6 @@ void fn_801473A0();
 void KPADDisableDPD(s32 chan);
 }
 
-// HYPOTHESIS: the heap tables of the first heaps (gf_boot_task.cpp creates the later ones the same way).
-extern const char lbl_80421788[];
-extern const char lbl_80421890[];
 extern gfSRPermitRebootCallback lbl_804953A0;
 extern gfCIOPermitRebootCallback lbl_804976D8;
 extern gfSysRecorder2* lbl_805A0078;

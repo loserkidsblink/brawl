@@ -1,5 +1,6 @@
 #include <ec/ec_mgr.h>
 #include <gf/gf_boot_task.h>
+#include <gf/gf_heap_layout.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_pad_system.h>
 #include <cm/cm_controller_ai.h>
@@ -70,9 +71,6 @@ extern "C" void fn_8005EA4C(ecMgr* mgr, int resourceId, void* data, u32 size, in
 // HYPOTHESIS: the state machine of the boot task (map name gfBootTask::processDefault). It reads and unpacks
 // system/common2.pac, then hands its parts (quake and rumble data, the preload buffers, the fonts, the camera
 // parameters, the bgm tables and the first modules) to the systems that use them.
-extern "C" void fn_800244C4(const void* heapInfos);
-extern const char lbl_804221E8[];
-
 void gfBootTask::processDefault() {
     int nodeSize = 0;
     switch (unk80) {

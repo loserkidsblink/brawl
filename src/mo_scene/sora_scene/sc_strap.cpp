@@ -2,6 +2,7 @@
 #include <gf/gf_archive.h>
 #include <gf/gf_scene.h>
 #include <cm/cm_camera_controller.h>
+#include <gf/gf_heap_layout.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_homemenu.h>
 #include <gf/gf_task.h>
@@ -14,11 +15,6 @@
 #include <sr/sr_common.h>
 #include <st/st_decentralization_nand_loader.h>
 #include <types.h>
-
-// Reads a file of the main module into the archive (no name in the map).
-// Something of the main module that the scene runs once the boot is over (HYPOTHESIS: restores the video mode; no name in the map).
-extern "C" void fn_80024790(void* data);
-extern char lbl_804221E8[0x50];
 
 // HYPOTHESIS: the value the loader starts its two lists with (8 bytes of .data, no name in the map).
 // BYTES: a zero-initialized object in .data (not .bss) needs an explicit section.

@@ -1,3 +1,4 @@
+#include <gf/gf_heap_layout.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <revolution/BASE/PPCArch.h>
@@ -7,14 +8,6 @@
 #include <types.h>
 
 HeapInfo g_HeapInfos[0x47];
-
-// HYPOTHESIS: layout of the heap tables that gfApplication and gfBootTask pass in, ended by a NULL name.
-struct gfHeapCreateInfo {
-    const char* m_name;
-    int m_heapId;
-    int m_memArena;
-    int m_heapSize;
-};
 
 // HYPOTHESIS: the first byte is the heap initialization flag.
 u8 lbl_805A0000;

@@ -1490,6 +1490,7 @@ config.libs = [
             Object(Matching, "sora/gf/gf_file_io_thread.cpp", extra_cflags=["-RTTI off"]),
             Object(Matching, "sora/gf/gf_file_io_manager.cpp"),
             Object(Matching, "sora/gf/gf_display.cpp"),
+            Object(Matching, "sora/gf/gf_heap_layout.cpp"),
             Object(Matching, "sora/gf/gf_heap_manager.cpp"),
             Object(Matching, "sora/gf/gf_light.cpp"),
             Object(Matching, "sora/gf/gf_memory_pool.cpp"),

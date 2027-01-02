@@ -7,6 +7,7 @@
 #include <gf/gf_archive.h>
 #include <gf/gf_boot_task.h>
 #include <gf/gf_file_io.h>
+#include <gf/gf_heap_layout.h>
 #include <gf/gf_heap_manager.h>
 #include <gf/gf_memory_pool.h>
 #include <gf/gf_module.h>
@@ -35,32 +36,9 @@
 #include <st/loader/st_loader_manager.h>
 #include <types.h>
 
-// Functions of the main module without a name in the map: make and remove the heaps of a table, hand an effect pack to
-// the effect manager and tell the online play whether the fighters are loaded.
-extern "C" void fn_800244C4(const void* heapInfos);
-extern "C" void fn_80024790(const void* heapInfos);
+// Hand an effect pack to the effect manager and report whether the fighters are loaded.
 extern "C" void fn_8005EA4C(ecMgr* mgr, int resourceId, void* data, u32 size, int unk1, int unk2);
 extern "C" void fn_800DA0B4(u8 status);
-
-// The heap tables of the memory layouts (sora, gf_heap_layout).
-extern const char lbl_80421AD8[];
-extern const char lbl_80421CB8[];
-extern const char lbl_80421DB0[];
-extern const char lbl_80421E60[];
-extern const char lbl_80421E80[];
-extern const char lbl_80421F20[];
-extern const char lbl_80421FF0[];
-extern const char lbl_804220A0[];
-extern const char lbl_804220C0[];
-extern const char lbl_804220E0[];
-extern const char lbl_804221A0[];
-extern const char lbl_804221E8[];
-extern const char lbl_80422238[];
-extern const char lbl_80422288[];
-extern const char lbl_804222D8[];
-extern const char lbl_80422378[];
-extern const char lbl_804223B8[];
-extern const char lbl_80422498[];
 
 extern gfBootItemArchive* lbl_8059FFB8;
 
