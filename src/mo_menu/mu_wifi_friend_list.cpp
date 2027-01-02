@@ -2006,13 +2006,13 @@ const muWifiFriendListTask::Cursor muWifiFriendListTask::s_cursors[8] = {
 
 // HYPOTHESIS: putting a cursor object to its place is one inline of its own (the name is a guess).
 static inline void putCursor(muWifiFriendListTask* task, MuObject* obj, int cursor) {
-    // MATCH-ONLY: the struct around the pointer gives it the register of the original.
-    struct {
-        const muWifiFriendListTask::Cursor* cur;
-    } loop;
-    int i;
-    for (i = 0, loop.cur = muWifiFriendListTask::s_cursors; i < 8; i++, loop.cur++) {
-        task->m_groups[loop.cur->m_group]->Remove(obj->m_sceneModel);
+    // MATCH-ONLY: a separate byte offset keeps the same table register in both inlined loops.
+    typedef muWifiFriendListTask::Cursor Cursor;
+    int offset = 0;
+    for (int i = 0; i < 8; ++i, offset += sizeof(Cursor)) {
+        const Cursor* entry =
+            reinterpret_cast<const Cursor*>(reinterpret_cast<const u8*>(&muWifiFriendListTask::s_cursors) + offset);
+        task->m_groups[entry->m_group]->Remove(obj->m_sceneModel);
     }
     if (cursor != 7) {
         task->m_groups[muWifiFriendListTask::s_cursors[cursor].m_group]->PushBack(obj->m_sceneModel, muWifiFriendListTask::s_cursors[cursor].m_node);
