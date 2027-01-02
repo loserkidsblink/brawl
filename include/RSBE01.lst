@@ -13121,6 +13121,8 @@ CC008000:WGPIPE
 8048FBE0:static_qr2_rec
 804901F0:qr2_registered_key_list
 804909D0:StatsServerHostname
+80491198:sakeiUpdateRecordInfo
+8049122C:sakeiDeleteRecordInfo
 80493E60:__files
 804940C8:pow_10$422
 80494108:__lconv

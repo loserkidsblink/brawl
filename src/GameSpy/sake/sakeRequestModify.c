@@ -229,3 +229,27 @@ int sakeiDeleteRecordFillSoapRequest(SAKERequest request) {
     fn_80365548(request->mSoapRequest, "ns1", "recordid", input->mRecordId);
     return 0;
 }
+
+SAKEIRequestInfo sakeiUpdateRecordInfo = {
+    0,
+    "UpdateRecord",
+    "SOAPAction: \"http://gamespy.net/sake/UpdateRecord\"",
+    "UpdateRecordResponse",
+    "UpdateRecordResult",
+    sakeiUpdateRecordValidateInput,
+    sakeiUpdateRecordFillSoapRequest,
+    NULL,
+    NULL,
+};
+
+SAKEIRequestInfo sakeiDeleteRecordInfo = {
+    0,
+    "DeleteRecord",
+    "SOAPAction: \"http://gamespy.net/sake/DeleteRecord\"",
+    "DeleteRecordResponse",
+    "DeleteRecordResult",
+    fn_8038E370,
+    sakeiDeleteRecordFillSoapRequest,
+    NULL,
+    NULL,
+};
